@@ -25,6 +25,8 @@ import signaldesk.config  # noqa: F401  (loads .env before the settings below ar
 BACKEND = os.environ.get("SIGNALDESK_LLM", "claude")  # claude | ollama (local, free)
 MODEL = os.environ.get("SIGNALDESK_MODEL", "qwen2.5:7b" if BACKEND == "ollama" else "claude-opus-5-5")
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
+# Five passages are ~3k tokens; Ollama's default context would silently cut them off.
+OLLAMA_NUM_CTX = 8192
 MAX_CALLS_PER_DAY = int(os.environ.get("SIGNALDESK_MAX_CALLS_PER_DAY", "300"))
 
 
@@ -75,8 +77,8 @@ def ollama_transport(request: dict) -> tuple[str, str, int | None, int | None]:
         "messages": [{"role": "system", "content": request["system"]}, *request["messages"]],
         "format": request["output_config"]["format"]["schema"],
         "stream": False,
-        # Five passages are ~3k tokens; Ollama's default context would silently cut them off.
-        "options": {"temperature": 0, "num_ctx": 8192, "num_predict": request["max_tokens"]},
+        "keep_alive": "30m",  # stay loaded between questions; a cold load adds ~10 s
+        "options": {"temperature": 0, "num_ctx": OLLAMA_NUM_CTX, "num_predict": request["max_tokens"]},
     }
     req = urllib.request.Request(f"{OLLAMA_URL}/api/chat", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})

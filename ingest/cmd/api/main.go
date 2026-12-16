@@ -1,0 +1,177 @@
+// Command api serves the Signal Desk ask page and grading page, and forwards questions to the
+// Python answer worker (`uv run signaldesk worker`), which holds the search models and the LLM.
+package main
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"flag"
+	"io"
+	"io/fs"
+	"log"
+	"net/http"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+//go:embed web
+var webFS embed.FS
+
+var tickerRe = regexp.MustCompile(`^[A-Z][A-Z.\-]{0,9}$`)
+
+type askRequest struct {
+	Question string   `json:"question"`
+	Tickers  []string `json:"tickers"`
+	AsOf     string   `json:"as_of"` // YYYY-MM-DD: filings published on or before that day (UTC)
+}
+
+// validate checks input at the trust boundary and returns the body sent to the worker.
+func (r askRequest) validate() (map[string]any, error) {
+	q := strings.TrimSpace(r.Question)
+	if q == "" || utf8.RuneCountInString(q) > 500 {
+		return nil, errors.New("question must be 1-500 characters")
+	}
+	if len(r.Tickers) > 10 {
+		return nil, errors.New("at most 10 tickers")
+	}
+	for _, t := range r.Tickers {
+		if !tickerRe.MatchString(t) {
+			return nil, errors.New("tickers look like AAPL or BRK.B")
+		}
+	}
+	out := map[string]any{"question": q, "tickers": r.Tickers}
+	if r.AsOf != "" {
+		d, err := time.Parse("2006-01-02", r.AsOf)
+		if err != nil {
+			return nil, errors.New("as_of must be YYYY-MM-DD")
+		}
+		out["as_of"] = d.Add(24*time.Hour - time.Second).Format(time.RFC3339)
+	}
+	return out, nil
+}
+
+type server struct {
+	worker  string
+	client  *http.Client
+	db      *pgxpool.Pool // nil when DATABASE_URL is unset; the ticker list is then empty
+	grading *gradingSheet
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(v)
+}
+
+func (s *server) ask(w http.ResponseWriter, r *http.Request) {
+	var req askRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "bad JSON"})
+		return
+	}
+	body, err := req.validate()
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	buf, _ := json.Marshal(body)
+	wreq, _ := http.NewRequestWithContext(r.Context(), "POST", s.worker+"/ask", bytes.NewReader(buf))
+	wreq.Header.Set("Content-Type", "application/json")
+	resp, err := s.client.Do(wreq)
+	if err != nil {
+		writeJSON(w, 502, map[string]string{"error": "answer worker not reachable: start it with `make worker`"})
+		return
+	}
+	defer resp.Body.Close()
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(resp.StatusCode)
+	io.Copy(w, resp.Body)
+}
+
+func (s *server) companies(w http.ResponseWriter, r *http.Request) {
+	tickers := []string{}
+	if s.db != nil {
+		rows, err := s.db.Query(r.Context(), "SELECT ticker FROM companies ORDER BY ticker")
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var t string
+				if rows.Scan(&t) == nil {
+					tickers = append(tickers, t)
+				}
+			}
+		}
+	}
+	writeJSON(w, 200, tickers)
+}
+
+func (s *server) gradingRows(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.grading.Rows()
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, rows)
+}
+
+func (s *server) grade(w http.ResponseWriter, r *http.Request) {
+	var cells map[string]string
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&cells); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "bad JSON"})
+		return
+	}
+	if err := s.grading.Grade(r.PathValue("id"), cells); err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+func (s *server) routes() http.Handler {
+	web, _ := fs.Sub(webFS, "web")
+	page := func(name string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, web, name) }
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", page("ask.html"))
+	mux.HandleFunc("GET /grade", page("grade.html"))
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]bool{"ok": true}) })
+	mux.HandleFunc("POST /api/ask", s.ask)
+	mux.HandleFunc("GET /api/companies", s.companies)
+	mux.HandleFunc("GET /api/grading", s.gradingRows)
+	mux.HandleFunc("POST /api/grading/{id}", s.grade)
+	return mux
+}
+
+func main() {
+	addr := flag.String("addr", "127.0.0.1:8080", "listen address (localhost by default: the grading page writes files)")
+	worker := flag.String("worker", "http://127.0.0.1:8001", "answer worker URL")
+	gradingPath := flag.String("grading", "reports/03_answers_for_grading.csv", "grading sheet to read and write")
+	questionsPath := flag.String("questions", "eval/questions/heldout.jsonl", "questions shown next to each graded answer")
+	flag.Parse()
+
+	qs, err := loadQuestions(*questionsPath)
+	if err != nil {
+		log.Fatalf("questions: %v", err)
+	}
+	s := &server{
+		worker:  strings.TrimRight(*worker, "/"),
+		client:  &http.Client{Timeout: 5 * time.Minute}, // local 7B model on a laptop: answers can take a minute
+		grading: &gradingSheet{path: *gradingPath, questions: qs},
+	}
+	if url := os.Getenv("DATABASE_URL"); url != "" {
+		if s.db, err = pgxpool.New(context.Background(), url); err != nil {
+			log.Fatalf("db: %v", err)
+		}
+	}
+	log.Printf("Signal Desk on http://%s  (grading: http://%s/grade)", *addr, *addr)
+	log.Fatal(http.ListenAndServe(*addr, s.routes()))
+}
