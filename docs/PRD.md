@@ -123,7 +123,7 @@ without it.
 | Embed | `bge-small-en-v1.5` (384-d) vs `bge-base-en-v1.5` (768-d), local on Apple Silicon |
 | Index | HNSW vs exact search; one partial HNSW index per embedding model |
 | Retrieve | Vector-only vs keyword-only vs hybrid (RRF); candidate count |
-| Rerank + generate | With/without cross-encoder; Claude with a no-outside-knowledge prompt |
+| Rerank + generate | With/without cross-encoder; local LLM (qwen2.5:7b via Ollama) with a no-outside-knowledge prompt |
 | Verify | Exact vs normalised match. A failed claim is dropped; if none survive, the answer says the filings don't answer the question |
 
 Filing text is untrusted data. Prompts mark it as quoted material, and no agent action depends on it.
@@ -173,7 +173,7 @@ Each phase ends in something demoable. The next one starts only when the gate is
 |---|---|---|---|
 | **0. Foundations** | Repo, Postgres + pgvector, migrations, CI, source terms documented | — | `make up && make test` green; terms checked |
 | **1. Ingest and index (dev slice)** | Go ingester (~50 docs, 10 companies); parse, chunk ×3 configs, embed ×2 models, HNSW + full-text index; labelling CLI; **you** label 30 dev questions | 01, 02 | Publication-time audit passes; every chunk traces to a raw file; 2 chunk sizes × 2 embedders compared on dev questions |
-| **2. Cited answers** 🚢 | Hybrid retrieval (RRF), cross-encoder rerank, Claude generation, verifier, refusal path; 100 questions (50/50); Go API + minimal ask page | 03 | recall@5, citation precision and faithfulness measured once on held-out, with CIs, and written down; README + GIF |
+| **2. Cited answers** 🚢 | Hybrid retrieval (RRF), cross-encoder rerank, local LLM generation (Ollama), verifier, refusal path; 100 questions (50/50); Go API + minimal ask page | 03 | recall@5, citation precision and faithfulness measured once on held-out, with CIs, and written down; README + GIF |
 | **3. Scale and signals** 🚢 | Study universe ingestion; guidance-direction extractor + verifier; 100 hand-labelled signals; price cache; hand-written event study | 05, 06 | Extraction accuracy with CI; event study table and chart with n ≥ 30 per bucket, or an explicit "insufficient n" |
 | **4. Sandbox and skeptic** | Docker sandbox, walk-forward splits, deflated Sharpe, Holm / BH correction, deterministic checks + LLM layer, planted-flaw suite | 07 (part 1) | Every planted flaw rejected by the deterministic layer alone |
 | **5. Agents** 🚢 | Hypothesis + coder agents in LangGraph, budgets, kill switch, reporter | 07 (part 2) | 100 rules end to end without manual help; headline sentence filled in |
@@ -195,7 +195,7 @@ Each phase ends in something demoable. The next one starts only when the gate is
 | Ingestion, API | Go 1.25, pgx |
 | Workers, ML, stats | Python 3.12 (uv), sentence-transformers on MPS, pandas / scipy / statsmodels, PyTorch |
 | Store and queue | Postgres 17 + pgvector (Docker) |
-| LLM | Claude API (Phase 2+), every call cached and budgeted |
+| LLM | Local qwen2.5:7b via Ollama (`SIGNALDESK_LLM=ollama`, no API key needed); the Claude API stays as an optional backend. Every call is cached in Postgres; paid calls are budgeted |
 | Notebooks | Jupytext percent `.py` files as the source of truth, executed to `.ipynb` / `reports/` |
 | Tests, CI | pytest, `go test`, GitHub Actions with a pgvector service container |
 
@@ -235,12 +235,13 @@ What real data changed, in order. Each entry names the evidence.
 | 9 Nov 2026 | Hybrid beats vector-only and keyword-only on dev (mean recall@5 0.38 vs 0.34 vs 0.22 across settings). Reranking adds about +0.07 on the best setting | Notebook 03 stages A–B | Frozen: sec512 · bge-small · hybrid · recency=auto · rerank[base]@50 |
 | 9 Nov 2026 | **Held-out recall@5 = 0.62 [0.49, 0.76], n=45** (lenient 0.64; MRR 0.43). Below the 0.85 target | Notebook 03, scored once, commit c028d78 | Phase 2 retrieval gate measured and written down; target not met. Misses cluster in table rows, renamed segments and generic risk-factor wording |
 | 9 Nov 2026 | Reranked retrieval takes ~5.8 s per question on an M4, leaving ~4 s for generation inside the 10 s budget | Notebook 03 timings | Answer latency must be measured once the API key is set; reranking 20 instead of 50 is the fallback |
-| 9 Nov 2026 | Cited answers not yet scored: no Anthropic credential on this machine | — | Citation precision, refusal rate and faithfulness remain open for the Phase 2 gate |
+| 9 Nov 2026 | Cited answers not yet scored: no Anthropic credential on this machine | — | Resolved 13 Nov: answers now come from a local Ollama model (entry below) |
 | 13 Nov 2026 | Repo audit: an unknown ticker searched every company; the answer text could restate a dropped claim; a model refusal crashed batch runs; a parser bump would leave old passages searchable; dev/held-out questions had no `as_of`, so a new download would change "latest" results | Code audit | All fixed with a test each. Every question without `as_of` is pinned to its labelling date (2026-11-09; newest filing in the DB is 2026-11-04, so held-out results are unchanged by construction and were not re-scored) |
 | 13 Nov 2026 | **Cited answers on held-out with local qwen2.5:7b (Ollama): citation precision 0.87 (46/53 quotes), answered 0.84 (38/45), refused 1.00 (10/10 can't-answer); median latency 76 s** | Notebook 03 | Refusal behaviour meets the gate; latency misses the 10 s budget by ~8x (Low Power Mode throttles the GPU to ~7 tokens/s). Faithfulness/correctness need human grading |
+| 1 Dec 2026 | Go API + ask page + grading page built. An uncached answer takes 64 s with the model kept loaded (115 s cold), still in Low Power Mode | Ask page spot check, n=2 | The worker now preloads the model and Ollama keeps it for 30 min. The 10 s budget needs faster hardware/power settings or fewer passages (would need a dev re-run) |
 
 ## Open questions
 
 - Which free daily price source has adequate adjustments, delisted coverage and acceptable terms? (Phase 3)
-- Which Claude model for generation vs extraction, given cost? (Phase 2 — measure, don't assume)
+- ~~Which Claude model for generation vs extraction?~~ Phase 2 uses local qwen2.5:7b (no API key). Revisit if extraction accuracy in Phase 3 needs a larger model.
 - Are transcripts available from a permitted source? (Deferred; filings first.)

@@ -172,5 +172,31 @@ def ask_cmd(
         typer.echo(f"  {p.pid} {p.ticker} {p.form} [{p.section}] {p.published_at:%Y-%m-%d}  {p.source_url}")
 
 
+@app.command("grades")
+def grades_cmd(path: str = "reports/03_answers_for_grading.csv"):
+    """Summarise hand grades from the grading page: faithfulness and correctness with 95% CIs."""
+    import pandas as pd
+
+    from signaldesk.config import REPO_ROOT
+    from signaldesk.evaluation import bootstrap_ci
+
+    df = pd.read_csv(REPO_ROOT / path, dtype=str).fillna("")
+    for col, note in [("faithful", "answers with claims; N/A excluded"), ("correct", "all questions")]:
+        vals = [int(float(v)) for v in df[col] if v in ("1", "0", "1.0", "0.0")]
+        if not vals:
+            typer.echo(f"{col}: not graded yet")
+            continue
+        mean, lo, hi = bootstrap_ci(vals)
+        typer.echo(f"{col}: {mean:.2f} [{lo:.2f}, {hi:.2f}]  n={len(vals)} of {len(df)} ({note})")
+
+
+@app.command("worker")
+def worker_cmd(port: int = 8001, config: str = typer.Option(FROZEN, help="search config from notebook 03")):
+    """Run the answer worker the Go API calls (localhost only)."""
+    from signaldesk.worker import serve
+
+    serve("127.0.0.1", port, _config(config))
+
+
 if __name__ == "__main__":
     app()
