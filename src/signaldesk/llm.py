@@ -1,33 +1,34 @@
-"""Model calls (Claude, or a local Ollama model with SIGNALDESK_LLM=ollama) with a database cache and
-hard budgets. The model name is part of the cache key, so results from different models never mix.
+"""Model calls through a Backend (Claude, or a local Ollama model with SIGNALDESK_LLM=ollama) with a
+database cache and a daily cap on paid calls. The model name is part of the cache key, so results from
+different models never mix.
 
 - Cached: the key is a hash of the full request, so a rerun of the same question with the same passages
   never pays twice, and evaluation numbers reproduce.
-- Budgeted: at most SIGNALDESK_MAX_CALLS_PER_DAY uncached calls per day (default 300). Hitting the cap
-  raises BudgetExceeded; it never silently degrades.
+- Budgeted: a backend with a daily cap (Claude: SIGNALDESK_MAX_CALLS_PER_DAY, default 300) raises
+  BudgetExceeded at the cap; it never silently degrades. Local backends have no cap.
 - Structured: the response is JSON constrained by a schema (output_config.format).
 - Refusal-aware: server-side fallback is on, and a final refusal is surfaced, not parsed as an answer.
 """
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
+import logging
 import os
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import psycopg
 
-import signaldesk.config  # noqa: F401  (loads .env before the settings below are read)
+import signaldesk.config  # noqa: F401  (loads .env before default_backend() reads the environment)
 
-BACKEND = os.environ.get("SIGNALDESK_LLM", "claude")  # claude | ollama (local, free)
-MODEL = os.environ.get("SIGNALDESK_MODEL", "qwen2.5:7b" if BACKEND == "ollama" else "claude-opus-5-5")
-OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
+log = logging.getLogger(__name__)
+
 # Five passages are ~3k tokens; Ollama's default context would silently cut them off.
 OLLAMA_NUM_CTX = 8192
-MAX_CALLS_PER_DAY = int(os.environ.get("SIGNALDESK_MAX_CALLS_PER_DAY", "300"))
 
 
 class BudgetExceeded(RuntimeError):
@@ -51,7 +52,37 @@ class LLMResult:
 Transport = Callable[[dict], tuple[str, str, int | None, int | None]]
 
 
-def claude_transport(request: dict) -> tuple[str, str, int | None, int | None]:
+@dataclass(frozen=True)
+class Backend:
+    """Which model answers, how to reach it, and whether its calls are capped per day."""
+
+    model: str
+    transport: Transport
+    daily_cap: int | None = None  # None: not capped (local models are free)
+    preload: Callable[[], None] = field(default=lambda: None)  # load the model now, if that means anything
+
+
+def claude_backend(model: str = "claude-opus-5-5", daily_cap: int = 300) -> Backend:
+    return Backend(model, _claude_transport, daily_cap)
+
+
+def ollama_backend(model: str = "qwen2.5:7b", url: str = "http://localhost:11434") -> Backend:
+    return Backend(model, functools.partial(_ollama_transport, url=url),
+                   preload=functools.partial(_ollama_preload, url, model))
+
+
+@functools.cache
+def default_backend() -> Backend:
+    """The backend the environment (.env) asks for. Read on first use, not at import."""
+    env = os.environ
+    if env.get("SIGNALDESK_LLM", "claude") == "ollama":
+        return ollama_backend(env.get("SIGNALDESK_MODEL", "qwen2.5:7b"),
+                              env.get("OLLAMA_URL", "http://localhost:11434"))
+    return claude_backend(env.get("SIGNALDESK_MODEL", "claude-opus-5-5"),
+                          int(env.get("SIGNALDESK_MAX_CALLS_PER_DAY", "300")))
+
+
+def _claude_transport(request: dict) -> tuple[str, str, int | None, int | None]:
     import anthropic
 
     client = anthropic.Anthropic()  # ANTHROPIC_API_KEY, or an `ant auth login` profile
@@ -67,7 +98,7 @@ def claude_transport(request: dict) -> tuple[str, str, int | None, int | None]:
     return text, resp.stop_reason, resp.usage.input_tokens, resp.usage.output_tokens
 
 
-def ollama_transport(request: dict) -> tuple[str, str, int | None, int | None]:
+def _ollama_transport(request: dict, *, url: str) -> tuple[str, str, int | None, int | None]:
     """The same request, served by a local Ollama model. The JSON schema becomes Ollama's `format`."""
     import urllib.error
     import urllib.request
@@ -80,7 +111,7 @@ def ollama_transport(request: dict) -> tuple[str, str, int | None, int | None]:
         "keep_alive": "30m",  # stay loaded between questions; a cold load adds ~10 s
         "options": {"temperature": 0, "num_ctx": OLLAMA_NUM_CTX, "num_predict": request["max_tokens"]},
     }
-    req = urllib.request.Request(f"{OLLAMA_URL}/api/chat", data=json.dumps(body).encode(),
+    req = urllib.request.Request(f"{url}/api/chat", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=300) as resp:
@@ -88,10 +119,22 @@ def ollama_transport(request: dict) -> tuple[str, str, int | None, int | None]:
     except urllib.error.HTTPError:
         raise  # e.g. 404 when the model isn't pulled: Ollama's own message is clearer
     except urllib.error.URLError as e:
-        raise RuntimeError(f"Ollama not reachable at {OLLAMA_URL} ({e.reason}): start it with "
+        raise RuntimeError(f"Ollama not reachable at {url} ({e.reason}): start it with "
                            f"'ollama serve' and get the model with 'ollama pull {request['model']}'") from e
     stop = "max_tokens" if out.get("done_reason") == "length" else "end_turn"
     return out["message"]["content"], stop, out.get("prompt_eval_count"), out.get("eval_count")
+
+
+def _ollama_preload(url: str, model: str) -> None:
+    """An empty prompt only loads the model. Same context size as real calls, or Ollama reloads it."""
+    import urllib.request
+
+    body = json.dumps({"model": model, "prompt": "", "keep_alive": "30m",
+                       "options": {"num_ctx": OLLAMA_NUM_CTX}}).encode()
+    try:
+        urllib.request.urlopen(urllib.request.Request(f"{url}/api/generate", data=body), timeout=120)
+    except OSError as e:  # the first real call will report the actual problem
+        log.warning("could not preload %s: %s", model, e)
 
 
 def request_key(request: dict) -> str:
@@ -107,10 +150,11 @@ def call_json(
     schema: dict,
     effort: str = "medium",
     max_tokens: int = 16000,
-    transport: Transport | None = None,
+    backend: Backend | None = None,
 ) -> LLMResult:
+    b = backend or default_backend()
     request = {
-        "model": MODEL,
+        "model": b.model,
         "max_tokens": max_tokens,
         "system": system,
         "messages": [{"role": "user", "content": user}],
@@ -123,37 +167,38 @@ def call_json(
     if row:
         return LLMResult(row[0], True, row[1], row[2], row[3])
 
-    used = conn.execute(
-        "SELECT count(*) FROM llm_calls WHERE model = %s AND created_at > now() - interval '1 day'", (MODEL,)
-    ).fetchone()[0]
-    if BACKEND != "ollama" and used >= MAX_CALLS_PER_DAY:  # the cap guards spend; local calls are free
-        raise BudgetExceeded(
-            f"{used} model calls in the last 24h (cap {MAX_CALLS_PER_DAY}); "
-            "raise SIGNALDESK_MAX_CALLS_PER_DAY to continue"
-        )
+    if b.daily_cap is not None:
+        used = conn.execute(
+            "SELECT count(*) FROM llm_calls WHERE model = %s AND created_at > now() - interval '1 day'",
+            (b.model,),
+        ).fetchone()[0]
+        if used >= b.daily_cap:
+            raise BudgetExceeded(
+                f"{used} model calls in the last 24h (cap {b.daily_cap}); "
+                "raise SIGNALDESK_MAX_CALLS_PER_DAY to continue"
+            )
 
     t0 = time.perf_counter()
     stop, tin, tout = "error", None, None
     try:
-        default = ollama_transport if BACKEND == "ollama" else claude_transport
-        text, stop, tin, tout = (transport or default)(request)
+        text, stop, tin, tout = b.transport(request)
         if stop == "max_tokens":
             raise RuntimeError("response truncated at max_tokens")
         data = json.loads(text)
     except Exception as e:
         # Failed calls still cost money, so they count toward the budget. The unique suffix keeps them
         # out of the cache: a retry calls the model again instead of replaying the failure.
-        _record(conn, f"{key}:failed:{time.time_ns()}", purpose, request, {"error": repr(e)}, stop, tin, tout,
-                int((time.perf_counter() - t0) * 1000))
+        _record(conn, f"{key}:failed:{time.time_ns()}", b.model, purpose, request, {"error": repr(e)}, stop,
+                tin, tout, int((time.perf_counter() - t0) * 1000))
         raise
     latency = int((time.perf_counter() - t0) * 1000)
-    _record(conn, key, purpose, request, data, stop, tin, tout, latency)
+    _record(conn, key, b.model, purpose, request, data, stop, tin, tout, latency)
     return LLMResult(data, False, tin, tout, latency)
 
 
-def _record(conn, key, purpose, request, response, stop, tin, tout, latency) -> None:
+def _record(conn, key, model, purpose, request, response, stop, tin, tout, latency) -> None:
     conn.execute(
         """INSERT INTO llm_calls (key, model, purpose, request, response, stop_reason, input_tokens,
                output_tokens, latency_ms) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (key) DO NOTHING""",
-        (key, MODEL, purpose, json.dumps(request), json.dumps(response), stop, tin, tout, latency),
+        (key, model, purpose, json.dumps(request), json.dumps(response), stop, tin, tout, latency),
     )

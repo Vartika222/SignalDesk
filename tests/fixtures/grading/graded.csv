@@ -1,0 +1,5 @@
+id,status,answer,quotes,faithful,correct
+ho-01,answered,"Net sales were $478,834M (""record"").","2026 | 2025
+Total | $478,834",1,1
+ho-02,answered,Tariffs are a risk.,tariffs,0,
+cna-01,refused_by_model,Not in the filings.,,na,1

@@ -87,6 +87,37 @@ func TestGradeRejects(t *testing.T) {
 	}
 }
 
+// The sheet contract shared with tests/test_grading.py: grade the sheet notebook 03 exports and the
+// bytes must match what the Python summary is tested against. UPDATE_GOLDEN=1 rewrites graded.csv.
+func TestGradingContractWithPython(t *testing.T) {
+	fix := filepath.Join("..", "..", "..", "tests", "fixtures", "grading")
+	src, err := os.ReadFile(filepath.Join(fix, "ungraded.csv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "g.csv")
+	os.WriteFile(p, src, 0o644)
+	g := &gradingSheet{path: p}
+	for id, cells := range map[string]map[string]string{
+		"ho-01":  {"faithful": "1", "correct": "1"},
+		"ho-02":  {"faithful": "0"},
+		"cna-01": {"faithful": "na", "correct": "1"},
+	} {
+		if err := g.Grade(id, cells); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, _ := os.ReadFile(p)
+	golden := filepath.Join(fix, "graded.csv")
+	if os.Getenv("UPDATE_GOLDEN") != "" {
+		os.WriteFile(golden, got, 0o644)
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil || string(got) != string(want) {
+		t.Fatalf("graded sheet changed (err %v):\n%s", err, got)
+	}
+}
+
 func TestAskForwardsToWorker(t *testing.T) {
 	var got map[string]any
 	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

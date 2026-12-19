@@ -7,7 +7,7 @@ Cited, point-in-time signals from SEC filings, with honest evaluation.
 
 Research only. Not investment advice.
 
-**Status:** Phase 2 (cited answers) built, with an ask page and a grading page; faithfulness and correctness are being hand-graded. Plan, gates and findings log: [docs/PRD.md](docs/PRD.md).
+**Status:** Phase 2 (cited answers) built, with an ask page and a grading page; faithfulness 0.88 and correctness 0.67 hand-graded on held-out, both below target. Plan, gates and findings log: [docs/PRD.md](docs/PRD.md).
 
 ![Asking a question: the answer, its verified quote, and the filing passage it came from](docs/img/ask-demo.gif)
 
@@ -26,7 +26,8 @@ a fresh question takes about a minute on a laptop.*
 | Answered (answerable) / refused (can't-answer) | 0.84 (38/45) / **1.00** (10/10) | 45 / 10 | notebook 03 |
 | Median answer latency, M4 in Low Power Mode | 76 s (target 10 s) | 55 | notebook 03 |
 | Uncached answer, model kept loaded (spot check) | 64 s | 1 | ask page |
-| Faithfulness and correctness | being hand-graded on the grading page (`make grades` prints them with CIs) | | |
+| Faithfulness (claims supported by their quotes), hand-graded | **0.88** [0.78, 0.96] (target 0.90) | 49 | grading page |
+| Answer correctness, hand-graded | **0.67** [0.55, 0.80] (target 0.80) | 55 | grading page |
 
 The frozen pipeline: 512-token section-aware chunks, bge-small embeddings, hybrid search fused with RRF,
 "latest filing" filtering when the question asks for it, then bge-reranker-base over 50 candidates.

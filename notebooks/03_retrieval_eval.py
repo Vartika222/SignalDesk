@@ -185,26 +185,29 @@ pd.Series(held)
 # %%
 from signaldesk import llm
 
-have_llm = llm.BACKEND == "ollama" or bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+backend = llm.default_backend()
+# An uncapped backend is a local model: no key needed.
+have_llm = backend.daily_cap is None or bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 if not have_llm:
     print("No model configured: skipping answer generation. Set SIGNALDESK_LLM=ollama (local) or ANTHROPIC_API_KEY.")
 else:
     from signaldesk.answer import ask
+    from signaldesk.grading import with_grade_columns
 
-    print("answer model:", llm.BACKEND, llm.MODEL)
+    print("answer model:", backend.model)
 
     rows = []
     with connect() as conn:
         for q in heldout:
             a_ = ask(conn, q.text, cfg=frozen, tickers=[q.ticker] if q.ticker else None, as_of=q.as_of)
             rows.append({
-                "id": q.id, "model": llm.MODEL, "answerable": q.answerable, "status": a_.status, "answer": a_.answer,
+                "id": q.id, "model": backend.model, "answerable": q.answerable, "status": a_.status, "answer": a_.answer,
                 "n_claims": len(a_.claims), "n_verified": len(a_.kept),
                 "quotes": " || ".join(c.quote for c in a_.claims),
                 "gold_answer": q.gold_answer or "", "latency_s": a_.latency_ms / 1000,
                 "cached": bool(a_.llm and a_.llm.cached),
             })
-    ans = pd.DataFrame(rows)
+    ans = with_grade_columns(pd.DataFrame(rows))
     ans.to_csv(REPORTS / "03_answers_latest.csv", index=False)
     # The grading sheet holds hand-written grades, so a rerun never overwrites it.
     grading = REPORTS / "03_answers_for_grading.csv"

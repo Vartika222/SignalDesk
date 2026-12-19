@@ -51,23 +51,6 @@ def parse_request(body: bytes) -> dict:
             "as_of": datetime.fromisoformat(as_of) if as_of else None}
 
 
-def _warm_ollama() -> None:
-    """Load the local model now (an empty prompt only loads it), so the first question isn't a cold start."""
-    import urllib.request
-
-    from signaldesk import llm
-
-    if llm.BACKEND != "ollama":
-        return
-    # Same context size as real calls: a different one would make Ollama reload the model.
-    body = json.dumps({"model": llm.MODEL, "prompt": "", "keep_alive": "30m",
-                       "options": {"num_ctx": llm.OLLAMA_NUM_CTX}}).encode()
-    try:
-        urllib.request.urlopen(urllib.request.Request(f"{llm.OLLAMA_URL}/api/generate", data=body), timeout=120)
-    except OSError as e:  # the first question will report the real problem
-        log.warning("could not preload %s: %s", llm.MODEL, e)
-
-
 def serve(host: str, port: int, cfg) -> None:
     with db.connect() as conn:
         _serve(conn, host, port, cfg)
@@ -111,7 +94,8 @@ def _serve(conn, host: str, port: int, cfg) -> None:
     # Warm the embedder and reranker so the first real question doesn't pay the load time.
     from signaldesk.search import search
     search(conn, "warm up", cfg.but(k=1))
-    _warm_ollama()
+    from signaldesk import llm
+    llm.default_backend().preload()  # so the first question isn't a cold start
     # Single-threaded on purpose: one local model, one question at a time.
     log.info("answer worker on http://%s:%d", host, port)
     HTTPServer((host, port), Handler).serve_forever()

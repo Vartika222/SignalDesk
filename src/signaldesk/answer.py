@@ -17,7 +17,7 @@ from datetime import datetime
 
 import psycopg
 
-from signaldesk.llm import LLMResult, Refused, Transport, call_json
+from signaldesk.llm import Backend, LLMResult, Refused, call_json
 from signaldesk.search import SearchConfig, search
 from signaldesk.verify import ClaimCheck, verify_claims
 
@@ -120,7 +120,7 @@ def ask(
     tickers: list[str] | None = None,
     as_of: datetime | None = None,
     top_n: int = 5,
-    transport: Transport | None = None,
+    backend: Backend | None = None,
 ) -> Answer:
     t0 = time.perf_counter()
     hits = search(conn, question, cfg.but(k=top_n), tickers=tickers, as_of=as_of)
@@ -138,7 +138,7 @@ def ask(
     when = f" (as of {as_of:%Y-%m-%d})" if as_of else ""
     user = f"Question{when}: {question}\n\n{render_passages(passages)}"
     try:
-        res = call_json(conn, purpose="answer", system=SYSTEM, user=user, schema=SCHEMA, transport=transport)
+        res = call_json(conn, purpose="answer", system=SYSTEM, user=user, schema=SCHEMA, backend=backend)
     except Refused as e:
         return Answer(question, "refused_by_model", f"The model declined to answer ({e}).", [], passages,
                       latency_ms=int((time.perf_counter() - t0) * 1000))
