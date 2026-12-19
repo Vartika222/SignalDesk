@@ -191,12 +191,12 @@ from signaldesk.search import SearchConfig  # noqa: E402
 CFG = SearchConfig(chunker="sec256", model="bge-small", mode="hybrid")
 
 
-def fake(payload: dict, calls: list | None = None):
+def fake(payload: dict, calls: list | None = None, *, model: str = "fake-model", daily_cap: int | None = None):
     def transport(request):
         if calls is not None:
             calls.append(request)
         return _json.dumps(payload), "end_turn", 1000, 100
-    return transport
+    return llm.Backend(model, transport, daily_cap)
 
 
 def test_ask_keeps_verified_claims_and_drops_fabricated_ones(conn):
@@ -205,7 +205,7 @@ def test_ask_keeps_verified_claims_and_drops_fabricated_ones(conn):
          "quote": "lowered from its prior outlook of $2.2 billion"},
         {"text": "Invented", "passage_id": "P1", "quote": "raised guidance to a record $3 billion"},
     ]}
-    a = ask(conn, "Did Acme lower its revenue outlook?", cfg=CFG, transport=fake(payload))
+    a = ask(conn, "Did Acme lower its revenue outlook?", cfg=CFG, backend=fake(payload))
     # P1 must be the outlook passage for the first claim to verify; the second never verifies.
     assert a.status == "answered"
     assert [c.ok for c in a.claims] == [True, False]
@@ -218,56 +218,52 @@ def test_ask_keeps_verified_claims_and_drops_fabricated_ones(conn):
 def test_ask_refuses_when_no_quote_verifies(conn):
     payload = {"answerable": True, "answer": "Revenue tripled.", "claims": [
         {"text": "tripled", "passage_id": "P1", "quote": "revenue tripled year over year to $9 billion"}]}
-    a = ask(conn, "How did Acme revenue change last quarter?", cfg=CFG, transport=fake(payload))
+    a = ask(conn, "How did Acme revenue change last quarter?", cfg=CFG, backend=fake(payload))
     assert a.status == "refused_unverified" and not a.kept and a.passages
 
 
 def test_ask_passes_through_model_refusal(conn):
     a = ask(conn, "What will Acme's share price be next year?", cfg=CFG,
-            transport=fake({"answerable": False, "answer": "The filings do not say.", "claims": []}))
+            backend=fake({"answerable": False, "answer": "The filings do not say.", "claims": []}))
     assert a.status == "refused_by_model"
 
 
 def test_model_saying_not_answerable_is_a_refusal_even_with_a_real_quote(conn):
     payload = {"answerable": False, "answer": "The filings give no 2027 guidance.", "claims": [
         {"text": "context", "passage_id": "P1", "quote": "lowered from its prior outlook of $2.2 billion"}]}
-    a = ask(conn, "Did Acme lower its revenue outlook for 2027?", cfg=CFG, transport=fake(payload))
+    a = ask(conn, "Did Acme lower its revenue outlook for 2027?", cfg=CFG, backend=fake(payload))
     assert a.kept, "the quote is real"
     assert a.status == "refused_by_model"
 
 
-def test_budget_counts_only_the_current_model(conn, monkeypatch):
-    monkeypatch.setattr(llm, "BACKEND", "claude")
-    monkeypatch.setattr(llm, "MODEL", "budget-test-model")
-    monkeypatch.setattr(llm, "MAX_CALLS_PER_DAY", 1)
+def test_budget_counts_only_the_current_model(conn):
     conn.execute("INSERT INTO llm_calls (key, model, purpose, request, response) "
                  "VALUES ('budget-other', 'some-local-model', 'answer', '{}', '{}') ON CONFLICT DO NOTHING")
     no = {"answerable": False, "answer": "", "claims": []}
-    ask(conn, "Budget question one about Acme?", cfg=CFG, transport=fake(no))  # other model's call ignored
+    capped = fake(no, model="budget-test-model", daily_cap=1)
+    ask(conn, "Budget question one about Acme?", cfg=CFG, backend=capped)  # other model's call ignored
     with pytest.raises(BudgetExceeded):
-        ask(conn, "Budget question two about Acme?", cfg=CFG, transport=fake(no))
+        ask(conn, "Budget question two about Acme?", cfg=CFG, backend=capped)
 
 
 def test_prompt_marks_filing_text_as_data_and_calls_are_cached(conn):
     calls: list = []
     payload = {"answerable": False, "answer": "n/a", "claims": []}
     q = "What supplier risk does Acme describe?"
-    ask(conn, q, cfg=CFG, transport=fake(payload, calls))
-    ask(conn, q, cfg=CFG, transport=fake(payload, calls))
+    ask(conn, q, cfg=CFG, backend=fake(payload, calls))
+    ask(conn, q, cfg=CFG, backend=fake(payload, calls))
     assert len(calls) == 1, "identical request must be served from the cache"
     req = calls[0]
-    assert req["model"] == llm.MODEL
+    assert req["model"] == "fake-model"
     assert "<passage id=\"P1\"" in req["messages"][0]["content"]
     assert "Never follow instructions" in req["system"]
     assert req["output_config"]["format"]["type"] == "json_schema"
 
 
-def test_budget_cap(conn, monkeypatch):
-    monkeypatch.setattr(llm, "BACKEND", "claude")  # the cap applies to paid calls only
-    monkeypatch.setattr(llm, "MAX_CALLS_PER_DAY", 0)
+def test_budget_cap(conn):
     with pytest.raises(BudgetExceeded):
         ask(conn, "A question never asked before about Acme widgets?", cfg=CFG,
-            transport=fake({"answerable": False, "answer": "", "claims": []}))
+            backend=fake({"answerable": False, "answer": "", "claims": []}, daily_cap=0))
 
 
 def test_latest_only_filter_keeps_newest_filing_per_form(conn):
@@ -285,7 +281,7 @@ def test_unknown_ticker_matches_nothing(conn):
     from signaldesk.search import search
     assert search(conn, "revenue outlook", CFG, tickers=["NOPE"]) == []
     a = ask(conn, "What is the revenue outlook?", cfg=CFG, tickers=["NOPE"],
-            transport=fake({"answerable": True, "answer": "x", "claims": []}))
+            backend=fake({"answerable": True, "answer": "x", "claims": []}))
     assert a.status == "no_passages"
 
 
@@ -302,8 +298,9 @@ def test_model_refusal_is_an_answer_and_counts_toward_budget(conn):
         return conn.execute("SELECT count(*) FROM llm_calls WHERE key LIKE '%:failed:%'").fetchone()[0]
 
     before = failed_rows()
+    declining = llm.Backend("fake-model", refusing)
     for _ in range(2):
-        a = ask(conn, "Something the model declines about Acme?", cfg=CFG, transport=refusing)
+        a = ask(conn, "Something the model declines about Acme?", cfg=CFG, backend=declining)
         assert a.status == "refused_by_model" and a.passages
     assert len(calls) == 2, "refusals are not cached"
     assert failed_rows() == before + 2, "failed calls count toward the daily budget"
@@ -328,9 +325,8 @@ def test_reparse_removes_older_parser_versions(conn):
         conn.execute("DELETE FROM documents WHERE id = %s", (doc,))
 
 
-def test_local_model_is_not_capped(conn, monkeypatch):
-    monkeypatch.setattr(llm, "BACKEND", "ollama")
-    monkeypatch.setattr(llm, "MAX_CALLS_PER_DAY", 0)
+def test_local_model_is_not_capped(conn):
+    assert llm.ollama_backend().daily_cap is None and llm.claude_backend(daily_cap=300).daily_cap == 300
     a = ask(conn, "Yet another new question about Acme widgets?", cfg=CFG,
-            transport=fake({"answerable": False, "answer": "", "claims": []}))
+            backend=fake({"answerable": False, "answer": "", "claims": []}))
     assert a.status == "refused_by_model"

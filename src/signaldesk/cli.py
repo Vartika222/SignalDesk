@@ -175,19 +175,15 @@ def ask_cmd(
 @app.command("grades")
 def grades_cmd(path: str = "reports/03_answers_for_grading.csv"):
     """Summarise hand grades from the grading page: faithfulness and correctness with 95% CIs."""
-    import pandas as pd
-
     from signaldesk.config import REPO_ROOT
-    from signaldesk.evaluation import bootstrap_ci
+    from signaldesk.grading import summary
 
-    df = pd.read_csv(REPO_ROOT / path, dtype=str).fillna("")
-    for col, note in [("faithful", "answers with claims; N/A excluded"), ("correct", "all questions")]:
-        vals = [int(float(v)) for v in df[col] if v in ("1", "0", "1.0", "0.0")]
-        if not vals:
+    for col, s in summary(REPO_ROOT / path).items():
+        note = "N/A excluded" if col == "faithful" else "all questions"
+        if not s["n"]:
             typer.echo(f"{col}: not graded yet")
             continue
-        mean, lo, hi = bootstrap_ci(vals)
-        typer.echo(f"{col}: {mean:.2f} [{lo:.2f}, {hi:.2f}]  n={len(vals)} of {len(df)} ({note})")
+        typer.echo(f"{col}: {s['mean']:.2f} [{s['lo']:.2f}, {s['hi']:.2f}]  n={s['n']} of {s['rows']} ({note})")
 
 
 @app.command("worker")

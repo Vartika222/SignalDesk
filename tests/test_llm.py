@@ -25,7 +25,7 @@ def test_ollama_request_and_response_mapping(monkeypatch):
     reply = {"message": {"content": '{"answer": "x"}'}, "done_reason": "stop",
              "prompt_eval_count": 120, "eval_count": 8}
     monkeypatch.setattr("urllib.request.urlopen", _fake_urlopen(reply, seen))
-    assert llm.ollama_transport(REQUEST) == ('{"answer": "x"}', "end_turn", 120, 8)
+    assert llm.ollama_backend().transport(REQUEST) == ('{"answer": "x"}', "end_turn", 120, 8)
     body = seen[0]
     assert body["format"] == SCHEMA and body["stream"] is False
     assert body["messages"][0] == {"role": "system", "content": "Use only the passages."}
@@ -35,7 +35,7 @@ def test_ollama_request_and_response_mapping(monkeypatch):
 def test_ollama_truncation_is_reported_as_max_tokens(monkeypatch):
     reply = {"message": {"content": '{"ans'}, "done_reason": "length"}
     monkeypatch.setattr("urllib.request.urlopen", _fake_urlopen(reply, []))
-    assert llm.ollama_transport(REQUEST)[1] == "max_tokens"
+    assert llm.ollama_backend().transport(REQUEST)[1] == "max_tokens"
 
 
 def test_ollama_down_says_how_to_start_it(monkeypatch):
@@ -48,4 +48,4 @@ def test_ollama_down_says_how_to_start_it(monkeypatch):
 
     monkeypatch.setattr("urllib.request.urlopen", refuse)
     with pytest.raises(RuntimeError, match="ollama serve"):
-        llm.ollama_transport(REQUEST)
+        llm.ollama_backend().transport(REQUEST)
