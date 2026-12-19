@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grade Answers</title>
+<style>
+:root {
+  --bg: #f7f7f5; --card: #fff; --text: #1c1c1a; --muted: #6b6b66; --line: #e3e3de;
+  --accent: #2f5bd3; --on-accent: #fff; --ok: #1f7a3f; --ok-bg: #e7f4ec; --warn: #9a5b00; --warn-bg: #fdf1dc; --bad: #b42318; --bad-bg: #fde8e6;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #131312; --card: #1d1d1b; --text: #ecece8; --muted: #9a9a94; --line: #33332f;
+    --accent: #7b9cff; --on-accent: #0d1530; --ok: #6fd28f; --ok-bg: #1b3324; --warn: #f0b45a; --warn-bg: #3a2c14; --bad: #ff8a80; --bad-bg: #3d1d1a; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 900px; margin: 0 auto; padding: 32px 16px 64px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+h1 { font-size: 24px; margin: 0; }
+a { color: var(--accent); }
+.sub { color: var(--muted); font-size: 15px; margin: 4px 0 16px; }
+.how { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; font-size: 14px; margin-bottom: 16px; }
+.how p { margin: 4px 0; }
+.bar { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 10px 0; border-bottom: 1px solid var(--line); margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; font-size: 14px; }
+.progress { flex: 1 1 160px; height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; }
+.progress div { height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+.bar select { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+.card.done { opacity: .75; }
+.top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.answered { color: var(--ok); background: var(--ok-bg); }
+.refused { color: var(--warn); background: var(--warn-bg); }
+.flag { color: var(--bad); background: var(--bad-bg); }
+.q { font-weight: 600; font-size: 17px; margin: 8px 0; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 640px) { .cols { grid-template-columns: 1fr; } }
+h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 8px 0 4px; }
+.text { white-space: pre-wrap; font-size: 14px; overflow-wrap: anywhere; }
+blockquote { margin: 4px 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); font-size: 13px; white-space: pre-wrap; max-height: 220px; overflow: auto; overflow-wrap: anywhere; }
+details { font-size: 13px; color: var(--muted); margin-top: 10px; }
+summary { cursor: pointer; }
+.grades { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+@media (max-width: 640px) { .grades { grid-template-columns: 1fr; } }
+fieldset { border: 0; padding: 0; margin: 0; }
+legend { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.opts { display: flex; gap: 6px; flex-wrap: wrap; }
+.opts button { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+.opts button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.saved { font-size: 12px; color: var(--muted); min-height: 18px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Grade held-out answers</h1><a href="/">← Ask page</a></header>
+  <p class="sub">Each click saves straight to <code>reports/03_answers_for_grading.csv</code>.</p>
+  <div class="how">
+    <p><b>Faithful:</b> is everything the answer says backed by its own quotes? Judge only against the quotes, not your own knowledge. Choose N/A when the answer makes no claims (a refusal).</p>
+    <p><b>Correct:</b> does the answer match the reference answer or gold quotes? For a question the filings can't answer, a refusal counts as correct.</p>
+    <p>A draft from Claude is hidden under each answer. Make your own call first. Rows marked “check first” are ones the draft wasn't sure about.</p>
+  </div>
+  <div class="bar">
+    <span id="count">Loading…</span>
+    <div class="progress" aria-hidden="true"><div id="pbar"></div></div>
+    <span id="score"></span>
+    <label>Show <select id="filter"><option value="todo">Not graded</option><option value="all">All</option><option value="check">Check first</option></select></label>
+  </div>
+  <div id="list"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const norm = (v) => (v === "1" || v === "1.0" ? "1" : v === "0" || v === "0.0" ? "0" : v === "na" ? "na" : "");
+let rows = [];
+
+const graded = (r) => norm(r.correct) !== "" && norm(r.faithful) !== "";
+
+function stats() {
+  const done = rows.filter(graded).length;
+  $("count").textContent = `${done} / ${rows.length} graded`;
+  $("pbar").style.width = `${(100 * done) / rows.length}%`;
+  const f = rows.map((r) => norm(r.faithful)).filter((x) => x === "1" || x === "0"), c = rows.map((r) => norm(r.correct)).filter(Boolean);
+  const pct = (xs) => (xs.length ? `${Math.round((100 * xs.filter((x) => x === "1").length) / xs.length)}% of ${xs.length}` : "–");
+  $("score").textContent = `Faithful ${pct(f)} · Correct ${pct(c)}`;
+}
+
+function opts(r, col, choices) {
+  const cur = norm(r[col]);
+  return choices.map(([v, label]) => `<button type="button" data-id="${esc(r.id)}" data-col="${col}" data-v="${v}" aria-pressed="${cur === v}">${label}</button>`).join("");
+}
+
+function card(r) {
+  const refused = r.status !== "answered";
+  const quotes = (r.quotes || "").split(" || ").filter(Boolean);
+  const gold = (r.gold_quotes || []).map((q) => `<blockquote>${esc(q)}</blockquote>`).join("");
+  return `<article class="card ${graded(r) ? "done" : ""}" id="c-${esc(r.id)}">
+    <div class="top"><b>${esc(r.id)}</b>${r.ticker ? ` · ${esc(r.ticker)}` : ""}
+      <span class="badge ${refused ? "refused" : "answered"}">${esc(r.status)}</span>
+      ${r.answerable === "False" ? `<span class="badge refused">can't-answer question</span>` : ""}
+      ${r.check_first === "yes" ? `<span class="badge flag">check first</span>` : ""}
+      · ${esc(r.n_verified)}/${esc(r.n_claims)} quotes verified</div>
+    <div class="q">${esc(r.question || "(question text not found)")}</div>
+    <div class="cols">
+      <div><h3>Model answer</h3><div class="text">${esc(r.answer)}</div>
+        ${quotes.length ? `<h3>Its quotes</h3>${quotes.map((q) => `<blockquote>${esc(q)}</blockquote>`).join("")}` : ""}</div>
+      <div><h3>Reference</h3>${r.gold_answer ? `<div class="text">${esc(r.gold_answer)}</div>` : ""}
+        ${gold || (r.answerable === "False" ? `<div class="text">The filings can't answer this. A refusal is correct.</div>` : "")}</div>
+    </div>
+    ${r.faithful_draft ? `<details><summary>Claude's draft</summary>faithful: ${esc(r.faithful_draft)} · correct: ${esc(r.correct_draft)}${r.draft_note ? ` · ${esc(r.draft_note)}` : ""}</details>` : ""}
+    <div class="grades">
+      <fieldset><legend>Faithful to its quotes?</legend><div class="opts">${opts(r, "faithful", [["1", "Yes"], ["0", "No"], ["na", "N/A"]])}</div></fieldset>
+      <fieldset><legend>Correct?</legend><div class="opts">${opts(r, "correct", [["1", "Yes"], ["0", "No"]])}</div></fieldset>
+    </div>
+    <div class="saved" id="s-${esc(r.id)}" aria-live="polite"></div>
+  </article>`;
+}
+
+function draw() {
+  const f = $("filter").value;
+  const shown = rows.filter((r) => (f === "all" ? true : f === "check" ? r.check_first === "yes" : !graded(r)));
+  $("list").innerHTML = shown.map(card).join("") || `<div class="card">Nothing left here. Switch the filter to “All” to review.</div>`;
+  stats();
+}
+
+$("list").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-col]");
+  if (!b) return;
+  const r = rows.find((x) => x.id === b.dataset.id);
+  const col = b.dataset.col, v = b.dataset.v;
+  const res = await fetch(`/api/grading/${encodeURIComponent(r.id)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [col]: v }) });
+  const msg = $(`s-${r.id}`);
+  if (!res.ok) { msg.textContent = "Not saved: " + ((await res.json()).error || res.statusText); return; }
+  r[col] = v;
+  b.parentElement.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  msg.textContent = "Saved";
+  stats();
+  if (graded(r)) $(`c-${r.id}`).classList.add("done");
+});
+$("filter").addEventListener("change", draw);
+
+fetch("/api/grading").then((r) => r.json()).then((data) => {
+  if (data.error) throw new Error(data.error);
+  rows = data;
+  draw();
+}).catch((err) => { $("list").innerHTML = `<div class="card">Could not load the sheet: ${esc(err.message)}</div>`; });
+</script>
+</body>
+</html>

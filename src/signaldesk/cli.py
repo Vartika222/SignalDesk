@@ -172,5 +172,27 @@ def ask_cmd(
         typer.echo(f"  {p.pid} {p.ticker} {p.form} [{p.section}] {p.published_at:%Y-%m-%d}  {p.source_url}")
 
 
+@app.command("grades")
+def grades_cmd(path: str = "reports/03_answers_for_grading.csv"):
+    """Summarise hand grades from the grading page: faithfulness and correctness with 95% CIs."""
+    from signaldesk.config import REPO_ROOT
+    from signaldesk.grading import summary
+
+    for col, s in summary(REPO_ROOT / path).items():
+        note = "N/A excluded" if col == "faithful" else "all questions"
+        if not s["n"]:
+            typer.echo(f"{col}: not graded yet")
+            continue
+        typer.echo(f"{col}: {s['mean']:.2f} [{s['lo']:.2f}, {s['hi']:.2f}]  n={s['n']} of {s['rows']} ({note})")
+
+
+@app.command("worker")
+def worker_cmd(port: int = 8001, config: str = typer.Option(FROZEN, help="search config from notebook 03")):
+    """Run the answer worker the Go API calls (localhost only)."""
+    from signaldesk.worker import serve
+
+    serve("127.0.0.1", port, _config(config))
+
+
 if __name__ == "__main__":
     app()

@@ -7,7 +7,12 @@ Cited, point-in-time signals from SEC filings, with honest evaluation.
 
 Research only. Not investment advice.
 
-**Status:** Phase 2 (cited answers) in progress. Plan, gates and findings log: [docs/PRD.md](docs/PRD.md).
+**Status:** Phase 2 (cited answers) built, with an ask page and a grading page; faithfulness 0.88 and correctness 0.67 hand-graded on held-out, both below target. Plan, gates and findings log: [docs/PRD.md](docs/PRD.md).
+
+![Asking a question: the answer, its verified quote, and the filing passage it came from](docs/img/ask-demo.gif)
+
+*The ask page (Go API → Python answer worker → local qwen2.5:7b). Answers shown are cached held-out runs;
+a fresh question takes about a minute on a laptop.*
 
 ## Results so far
 
@@ -20,7 +25,9 @@ Research only. Not investment advice.
 | Held-out citation precision (quotes found in the cited passage), qwen2.5:7b local | **0.87** (46/53 quotes) | 55 | notebook 03 |
 | Answered (answerable) / refused (can't-answer) | 0.84 (38/45) / **1.00** (10/10) | 45 / 10 | notebook 03 |
 | Median answer latency, M4 in Low Power Mode | 76 s (target 10 s) | 55 | notebook 03 |
-| Faithfulness and correctness | needs human grading of `reports/03_answers_for_grading.csv` | | |
+| Uncached answer, model kept loaded (spot check) | 64 s | 1 | ask page |
+| Faithfulness (claims supported by their quotes), hand-graded | **0.88** [0.78, 0.96] (target 0.90) | 49 | grading page |
+| Answer correctness, hand-graded | **0.67** [0.55, 0.80] (target 0.80) | 55 | grading page |
 
 The frozen pipeline: 512-token section-aware chunks, bge-small embeddings, hybrid search fused with RRF,
 "latest filing" filtering when the question asks for it, then bge-reranker-base over 50 candidates.
@@ -43,6 +50,7 @@ The frozen pipeline: 512-token section-aware chunks, bge-small embeddings, hybri
 
 ```
 ingest/      Go: EDGAR client (≤8 req/s, retries, Retry-After), filing selection, raw store
+ingest/cmd/api  Go: ask page, grading page, input validation; forwards questions to the worker
 src/signaldesk/
   parse.py       HTML → text (tables kept as rows) → Item sections (TOC-aware)
   chunk.py       paragraph-aware and fixed-window chunkers; chunks are exact substrings
@@ -54,6 +62,7 @@ src/signaldesk/
   llm.py         cached model calls: local Ollama (qwen2.5:7b) or Claude (budgeted, refusal fallback)
   evaluation.py  quote-span gold, recall@k / MRR / nDCG, bootstrap CIs
   pipeline.py    idempotent parse → chunk → embed batches
+  worker.py      localhost answer worker for the Go API; keeps models loaded between questions
   cli.py         `signaldesk …`
 db/migrations/ SQL schema
 notebooks/     jupytext sources (01 data audit, 02 chunking & embeddings, …)
@@ -77,6 +86,18 @@ uv run signaldesk search "Did management lower guidance?" --ticker NKE
 uv run signaldesk ask "What revenue outlook did Delta give for the next quarter?" --ticker DAL
 make notebooks              # executes notebooks into reports/
 ```
+
+### Ask page and grading page
+
+```bash
+ollama serve                # if it isn't already running (ollama pull qwen2.5:7b once)
+make worker                 # terminal 1: answer worker on 127.0.0.1:8001 (loads models once)
+make api                    # terminal 2: http://127.0.0.1:8080 (ask) and http://127.0.0.1:8080/grade
+make grades                 # faithfulness / correctness with 95% CIs from the graded sheet
+```
+
+The grading page writes your grades into `reports/03_answers_for_grading.csv` (only the `faithful`
+and `correct` columns). Both servers listen on localhost only.
 
 ## Data and terms
 
