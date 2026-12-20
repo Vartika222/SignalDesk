@@ -63,6 +63,7 @@ type server struct {
 	client  *http.Client
 	db      *pgxpool.Pool // nil when DATABASE_URL is unset; the ticker list is then empty
 	grading *gradingSheet
+	labels  *labelSheet
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -135,6 +136,41 @@ func (s *server) grade(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+func (s *server) labelRows(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.labels.Rows()
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, rows)
+}
+
+func (s *server) setLabel(w http.ResponseWriter, r *http.Request) {
+	var cells map[string]string
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&cells); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "bad JSON"})
+		return
+	}
+	if err := s.labels.Set(r.PathValue("id"), cells); err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// labelDoc serves the stored press release. It is untrusted filing HTML: the CSP blocks scripts and
+// every request (images, fonts, links out), and the label page frames it with sandbox (no scripts).
+func (s *server) labelDoc(w http.ResponseWriter, r *http.Request) {
+	path, err := s.labels.DocPath(r.PathValue("id"))
+	if err != nil {
+		http.Error(w, err.Error(), 404)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+	http.ServeFile(w, r, path)
+}
+
 func (s *server) routes() http.Handler {
 	web, _ := fs.Sub(webFS, "web")
 	page := func(name string) http.HandlerFunc {
@@ -148,6 +184,10 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/companies", s.companies)
 	mux.HandleFunc("GET /api/grading", s.gradingRows)
 	mux.HandleFunc("POST /api/grading/{id}", s.grade)
+	mux.HandleFunc("GET /label", page("label.html"))
+	mux.HandleFunc("GET /api/labels", s.labelRows)
+	mux.HandleFunc("POST /api/labels/{id}", s.setLabel)
+	mux.HandleFunc("GET /api/labels/{id}/doc", s.labelDoc)
 	return mux
 }
 
@@ -155,6 +195,8 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:8080", "listen address (localhost by default: the grading page writes files)")
 	worker := flag.String("worker", "http://127.0.0.1:8001", "answer worker URL")
 	gradingPath := flag.String("grading", "reports/03_answers_for_grading.csv", "grading sheet to read and write")
+	labelsPath := flag.String("labels", "eval/labels/guidance.csv", "guidance label sheet to read and write")
+	dataDir := flag.String("data", "data", "directory holding the raw documents")
 	questionsPath := flag.String("questions", "eval/questions/heldout.jsonl", "questions shown next to each graded answer")
 	flag.Parse()
 
@@ -166,12 +208,13 @@ func main() {
 		worker:  strings.TrimRight(*worker, "/"),
 		client:  &http.Client{Timeout: 5 * time.Minute}, // local 7B model on a laptop: answers can take a minute
 		grading: &gradingSheet{path: *gradingPath, questions: qs},
+		labels:  &labelSheet{path: *labelsPath, dataDir: *dataDir},
 	}
 	if url := os.Getenv("DATABASE_URL"); url != "" {
 		if s.db, err = pgxpool.New(context.Background(), url); err != nil {
 			log.Fatalf("db: %v", err)
 		}
 	}
-	log.Printf("Signal Desk on http://%s  (grading: http://%s/grade)", *addr, *addr)
+	log.Printf("Signal Desk on http://%s  (grading: http://%s/grade, labels: http://%s/label)", *addr, *addr, *addr)
 	log.Fatal(http.ListenAndServe(*addr, s.routes()))
 }

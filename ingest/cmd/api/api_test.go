@@ -156,3 +156,39 @@ func TestAskForwardsToWorker(t *testing.T) {
 		}
 	}
 }
+
+func TestLabelSheet(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "labels.csv")
+	os.WriteFile(path, []byte("id,split,raw_path,label,quote,note,labelled_by\n"+
+		"g-001,dev,raw/a.htm,,,,\ng-002,dev,../../etc/passwd,,,,\n"), 0o644)
+	os.MkdirAll(filepath.Join(dir, "data", "raw"), 0o755)
+	l := &labelSheet{path: path, dataDir: filepath.Join(dir, "data")}
+
+	if err := l.Set("g-001", map[string]string{"label": "raised", "quote": "We raise our outlook, a \"big\" day"}); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := l.Rows()
+	if r := rows[0]; r["label"] != "raised" || r["labelled_by"] != "human" || r["quote"] != "We raise our outlook, a \"big\" day" {
+		t.Errorf("row = %v", r)
+	}
+	if _, ok := rows[0]["raw_path"]; ok {
+		t.Error("raw_path should not be sent to the page")
+	}
+	l.Set("g-001", map[string]string{"label": ""})
+	if rows, _ = l.Rows(); rows[0]["labelled_by"] != "" || rows[0]["quote"] == "" {
+		t.Errorf("clearing the label: %v", rows[0])
+	}
+	for _, bad := range []map[string]string{{"label": "up"}, {"split": "heldout"}, {"note": strings.Repeat("x", 2001)}} {
+		if err := l.Set("g-001", bad); err == nil {
+			t.Errorf("%v: want error", bad)
+		}
+	}
+	if p, err := l.DocPath("g-001"); err != nil || p != filepath.Join(dir, "data", "raw", "a.htm") {
+		t.Errorf("DocPath = %q, %v", p, err)
+	}
+	// "../../etc/passwd" is cleaned to stay inside the data directory.
+	if p, _ := l.DocPath("g-002"); !strings.HasPrefix(p, filepath.Join(dir, "data")+string(filepath.Separator)) {
+		t.Errorf("DocPath escaped the data dir: %q", p)
+	}
+}

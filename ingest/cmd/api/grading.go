@@ -53,8 +53,11 @@ func loadQuestions(path string) (map[string]question, error) {
 	return out, sc.Err()
 }
 
-func (g *gradingSheet) read() ([]string, [][]string, error) {
-	f, err := os.Open(g.path)
+func (g *gradingSheet) read() ([]string, [][]string, error) { return readSheet(g.path) }
+
+// readSheet reads a whole CSV; the first row is the header.
+func readSheet(path string) ([]string, [][]string, error) {
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -64,7 +67,7 @@ func (g *gradingSheet) read() ([]string, [][]string, error) {
 		return nil, nil, err
 	}
 	if len(rows) == 0 {
-		return nil, nil, fmt.Errorf("%s is empty", g.path)
+		return nil, nil, fmt.Errorf("%s is empty", path)
 	}
 	return rows[0], rows[1:], nil
 }
@@ -117,6 +120,12 @@ func (g *gradingSheet) Grade(id string, cells map[string]string) error {
 	if err != nil {
 		return err
 	}
+	return setCells(g.path, header, rows, id, cells)
+}
+
+// setCells writes cells into the row whose first column is id and saves the sheet. Every other cell
+// is written back as it was read.
+func setCells(path string, header []string, rows [][]string, id string, cells map[string]string) error {
 	idx := map[string]int{}
 	for i, h := range header {
 		idx[h] = i
@@ -139,7 +148,7 @@ func (g *gradingSheet) Grade(id string, cells map[string]string) error {
 		return fmt.Errorf("no row %q", id)
 	}
 	// Write to a temp file and rename, so a crash mid-write never leaves a half-written sheet.
-	tmp, err := os.CreateTemp(filepath.Dir(g.path), ".grading-*.csv")
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".sheet-*.csv")
 	if err != nil {
 		return err
 	}
@@ -153,5 +162,5 @@ func (g *gradingSheet) Grade(id string, cells map[string]string) error {
 		os.Remove(tmp.Name())
 		return err
 	}
-	return os.Rename(tmp.Name(), g.path)
+	return os.Rename(tmp.Name(), path)
 }

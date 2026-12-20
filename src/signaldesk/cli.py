@@ -186,6 +186,30 @@ def grades_cmd(path: str = "reports/03_answers_for_grading.csv"):
         typer.echo(f"{col}: {s['mean']:.2f} [{s['lo']:.2f}, {s['hi']:.2f}]  n={s['n']} of {s['rows']} ({note})")
 
 
+@app.command("universe")
+def universe_cmd(start: str = "2019-01-01", end: str = "2025-12-31",
+                 out: str = "eval/universe/sp500_2019_2025.csv"):
+    """Build the S&P 500 study universe (leavers included), each member matched to its CIK."""
+    from pathlib import Path
+
+    from signaldesk import universe
+
+    u = universe.build(start, end, Path(out))
+    typer.echo(f"{len(u)} stays, {u.cik[u.cik != ''].nunique()} companies with a CIK -> {out}")
+    for r in u[u.cik == ""].itertuples():
+        typer.echo(f"  no CIK: {r.ticker} {r.name} ({r.start.date()} to {r.end.date()}): {r.match}")
+
+
+@app.command("guidance")
+def guidance_cmd(start: str = "2019-01-01", end: str = "2026-01-01",
+                 limit: int = typer.Option(None, help="stop after this many releases")):
+    """Label each earnings release raised / lowered / ... (resumes where a stopped run left off)."""
+    from signaldesk import guidance
+
+    with db.connect() as conn:
+        typer.echo(f"processed {guidance.run(conn, start=start, end=end, limit=limit)} releases")
+
+
 @app.command("worker")
 def worker_cmd(port: int = 8001, config: str = typer.Option(FROZEN, help="search config from notebook 03")):
     """Run the answer worker the Go API calls (localhost only)."""
