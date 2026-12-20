@@ -99,6 +99,15 @@ make grades                 # faithfulness / correctness with 95% CIs from the g
 The grading page writes your grades into `reports/03_answers_for_grading.csv` (only the `faithful`
 and `correct` columns). Both servers listen on localhost only.
 
+### Phase 3: study universe and guidance labels
+
+```bash
+make universe               # S&P 500 members 2019-2025, leavers included, with CIKs
+make ingest-universe        # every earnings release since 2019 (~19k, a few hours)
+make api                    # http://127.0.0.1:8080/label: hand-label 100 releases
+uv run signaldesk guidance  # label every release with the local model (slow: see PRD findings)
+```
+
 ## Data and terms
 
 Filings come from SEC EDGAR under its fair-access policy: a declared User-Agent and at most 10

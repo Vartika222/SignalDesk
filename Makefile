@@ -23,6 +23,14 @@ ingest-dry: bin/ingest   ## list what the dev slice would fetch (needs SEC_USER_
 ingest-dev: bin/ingest   ## fetch the ~50-document dev slice
 	./bin/ingest -tickers-file eval/dev_slice_tickers.txt -forms 10-K:1,10-Q:2,8-K:2
 
+universe:        ## S&P 500 members 2019-2025 (leavers included) with CIKs -> eval/universe/
+	uv run signaldesk universe
+
+# Every earnings release (8-K Item 2.02 + EX-99.1) since 2019. TICKERS=eval/universe/pilot.tickers for the pilot.
+TICKERS ?= eval/universe/sp500_2019_2025.tickers
+ingest-universe: bin/ingest
+	./bin/ingest -tickers-file $(TICKERS) -forms 8-K:0 -since 2019-01-01 -max-older-pages 40 $(ARGS)
+
 bin/api: ingest/go.mod $(wildcard ingest/cmd/api/*.go ingest/cmd/api/web/*)
 	cd ingest && go build -o ../bin/api ./cmd/api
 

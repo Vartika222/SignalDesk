@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 
 type config struct {
 	tickers  []string
+	ciks     map[string]string // ticker -> CIK from the tickers file; wins over today's ticker map
 	forms    map[string]int
 	since    time.Time
 	dataDir  string
@@ -50,7 +52,7 @@ func main() {
 func parseFlags() (config, error) {
 	var cfg config
 	tickers := flag.String("tickers", "", "comma-separated tickers")
-	tickersFile := flag.String("tickers-file", "", "file with one ticker per line (# comments ok)")
+	tickersFile := flag.String("tickers-file", "", "file with one ticker per line, optionally followed by its CIK (# comments ok)")
 	forms := flag.String("forms", "10-K:1,10-Q:2,8-K:2", "FORM:N pairs, newest N of each (0 = all)")
 	since := flag.String("since", "", "only filings on or after YYYY-MM-DD (fetches older history pages)")
 	flag.StringVar(&cfg.dataDir, "data-dir", envOr("DATA_DIR", "data"), "raw file directory")
@@ -70,11 +72,8 @@ func parseFlags() (config, error) {
 		if err != nil {
 			return cfg, err
 		}
-		for _, line := range strings.Split(string(b), "\n") {
-			line, _, _ = strings.Cut(line, "#")
-			if t := strings.ToUpper(strings.TrimSpace(line)); t != "" {
-				cfg.tickers = append(cfg.tickers, t)
-			}
+		if cfg.tickers, cfg.ciks, err = parseTickersFile(string(b), cfg.tickers); err != nil {
+			return cfg, fmt.Errorf("%s: %w", *tickersFile, err)
 		}
 	}
 	if len(cfg.tickers) == 0 {
@@ -118,6 +117,9 @@ func run(ctx context.Context, cfg config) error {
 	var stats struct{ filings, stored, skipped, failed int }
 	for _, ticker := range cfg.tickers {
 		co, ok := tickerMap[ticker]
+		if cik, fixed := cfg.ciks[ticker]; fixed {
+			co, ok = tickerEntry{CIK: cik}, true // companies that left the index may have no ticker today
+		}
 		if !ok {
 			slog.Warn("unknown ticker", "ticker", ticker)
 			stats.failed++
@@ -161,6 +163,29 @@ func run(ctx context.Context, cfg config) error {
 		return fmt.Errorf("%d failures (see log)", stats.failed)
 	}
 	return nil
+}
+
+// parseTickersFile reads "TICKER" or "TICKER CIK" lines; # starts a comment.
+func parseTickersFile(text string, tickers []string) ([]string, map[string]string, error) {
+	ciks := map[string]string{}
+	for i, line := range strings.Split(text, "\n") {
+		line, _, _ = strings.Cut(line, "#")
+		f := strings.Fields(strings.ToUpper(line))
+		switch {
+		case len(f) == 0:
+			continue
+		case len(f) > 2:
+			return nil, nil, fmt.Errorf("line %d: want TICKER or TICKER CIK", i+1)
+		case len(f) == 2:
+			n, err := strconv.ParseUint(f[1], 10, 64)
+			if err != nil || n == 0 || len(f[1]) > 10 {
+				return nil, nil, fmt.Errorf("line %d: bad CIK %q", i+1, f[1])
+			}
+			ciks[f[0]] = fmt.Sprintf("%010d", n)
+		}
+		tickers = append(tickers, f[0])
+	}
+	return tickers, ciks, nil
 }
 
 type tickerEntry struct {

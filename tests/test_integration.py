@@ -330,3 +330,22 @@ def test_local_model_is_not_capped(conn):
     a = ask(conn, "Yet another new question about Acme widgets?", cfg=CFG,
             backend=fake({"answerable": False, "answer": "", "claims": []}))
     assert a.status == "refused_by_model"
+
+
+def test_guidance_extraction_keeps_only_verified_labels(conn, monkeypatch):
+    from signaldesk import guidance
+
+    monkeypatch.setattr(guidance, "settings", pipeline.settings)
+    quote = "lowered from its prior outlook of $2.2 billion"
+    good = fake({"label": "lowered", "quote": quote}, model="fake-guidance")
+    assert guidance.run(conn, start="2024-01-01", end="2025-01-01", backend=good) == 1
+    assert guidance.run(conn, start="2024-01-01", end="2025-01-01", backend=good) == 0, "done once"
+    row = conn.execute("SELECT value, model_value, quote_check, published_at FROM signals"
+                       " WHERE extractor = 'guidance-v1/fake-guidance'").fetchone()
+    assert row[:3] == ("lowered", "lowered", "exact") and row[3] == T_8K
+
+    invented = fake({"label": "raised", "quote": "Acme raises its outlook to $3 billion"}, model="fake-liar")
+    guidance.run(conn, start="2024-01-01", end="2025-01-01", backend=invented)
+    row = conn.execute("SELECT value, model_value, quote_check FROM signals"
+                       " WHERE extractor = 'guidance-v1/fake-liar'").fetchone()
+    assert row == ("none", "raised", "fail_not_found"), "a label with an invented quote is not kept"
