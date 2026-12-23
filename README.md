@@ -7,7 +7,7 @@ Cited, point-in-time signals from SEC filings, with honest evaluation.
 
 Research only. Not investment advice.
 
-**Status:** Phase 2 (cited answers) built, with an ask page and a grading page; faithfulness 0.88 and correctness 0.67 hand-graded on held-out, both below target. Plan, gates and findings log: [docs/PRD.md](docs/PRD.md).
+**Status:** Phase 3 built: guidance labels from earnings releases and a first event study, which found **no drift after raised guidance**. Phase 2 (cited answers) scores faithfulness 0.88 and correctness 0.67, hand-graded on held-out, both below target. Plan, gates and findings log: [docs/PRD.md](docs/PRD.md).
 
 ![Asking a question: the answer, its verified quote, and the filing passage it came from](docs/img/ask-demo.gif)
 
@@ -28,6 +28,23 @@ a fresh question takes about a minute on a laptop.*
 | Uncached answer, model kept loaded (spot check) | 64 s | 1 | ask page |
 | Faithfulness (claims supported by their quotes), hand-graded | **0.88** [0.78, 0.96] (target 0.90) | 49 | grading page |
 | Answer correctness, hand-graded | **0.67** [0.55, 0.80] (target 0.80) | 55 | grading page |
+| Guidance label agreement with one non-expert's hand labels, held-out, qwen2.5:7b local | **0.63** [0.51, 0.75] | 57 | `signaldesk guidance-eval` |
+| **Event study, primary test:** mean 20-day return minus SPY after "raised" guidance | **-0.05%** [-0.84%, 0.75%] | 509 | notebook 05 |
+
+### Do stocks drift after a company changes its forecast?
+
+![Mean abnormal return by guidance label at 1, 5 and 20 trading days](reports/05_event_study.png)
+
+Not measurably, on this data. The test was fixed before any return was computed: a random 15% of S&P 500
+earnings releases from 2019-2025 (1,749 releases, 446 companies, index leavers included), bought at the
+first open after publication. After "raised", the 20-day interval covers zero.
+
+The other rows are exploratory. One of the 18 intervals misses zero ("lowered", 1 day: +0.89% [0.32, 1.47]),
+which is about what chance alone would give, and it is gone by day 5.
+
+Limits: labels are imperfect (0.63 agreement, and "lowered" is unproven), which pulls differences between
+groups towards zero; companies without prices yet are not in the sample; the jump before the first open is
+not measured. Full table: [reports/05_event_study.csv](reports/05_event_study.csv).
 
 The frozen pipeline: 512-token section-aware chunks, bge-small embeddings, hybrid search fused with RRF,
 "latest filing" filtering when the question asks for it, then bge-reranker-base over 50 candidates.
@@ -61,6 +78,9 @@ src/signaldesk/
   verify.py      hand-written quote verifier; unverified claims are dropped, not shown
   llm.py         cached model calls: local Ollama (qwen2.5:7b) or Claude (budgeted, refusal fallback)
   evaluation.py  quote-span gold, recall@k / MRR / nDCG, bootstrap CIs
+  guidance.py    guidance direction (raised, lowered, ...) from releases, with a checked quote
+  prices.py      daily adjusted prices from Tiingo, within the free tier's limits
+  event_study.py abnormal returns from the first tradable open; month-resampled CIs
   pipeline.py    idempotent parse → chunk → embed batches
   worker.py      localhost answer worker for the Go API; keeps models loaded between questions
   cli.py         `signaldesk …`
@@ -92,7 +112,7 @@ make notebooks              # executes notebooks into reports/
 ```bash
 ollama serve                # if it isn't already running (ollama pull qwen2.5:7b once)
 make worker                 # terminal 1: answer worker on 127.0.0.1:8001 (loads models once)
-make api                    # terminal 2: http://127.0.0.1:8080 (ask) and http://127.0.0.1:8080/grade
+make api                    # terminal 2: http://127.0.0.1:8080 (landing), /ask and /grade
 make grades                 # faithfulness / correctness with 95% CIs from the graded sheet
 ```
 
@@ -105,7 +125,10 @@ and `correct` columns). Both servers listen on localhost only.
 make universe               # S&P 500 members 2019-2025, leavers included, with CIKs
 make ingest-universe        # every earnings release since 2019 (~19k, a few hours)
 make api                    # http://127.0.0.1:8080/label: hand-label 100 releases
-uv run signaldesk guidance  # label every release with the local model (slow: see PRD findings)
+uv run signaldesk guidance-eval --split dev  # agreement with the hand labels
+make prices                 # daily prices from Tiingo (TIINGO_API_KEY in .env; free tier: 500 companies a month)
+uv run signaldesk guidance --share 0.15  # label the study sample with the local model (~10 hours; resumes)
+uv run jupytext --to ipynb --execute --output reports/05_guidance_event_study.ipynb notebooks/05_guidance_event_study.py
 ```
 
 ## Data and terms

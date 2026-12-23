@@ -1,0 +1,96 @@
+id,label,quote,confidence,reason,labelled_by
+g-001,issued,•Narrowing previously issued full-year fiscal 2024 revenue guidance to 4% to 7% growth over record fiscal 2023 and adjusted earnings per diluted share to the range of $10.00 to $10.50 per share,high,"Only says it narrowed the ranges, not whether they moved up or down.",claude-agent
+g-002,issued,"Revenue (in millions) | $1,475 - $1,490",high,Forecast figures given with no comparison with earlier ones.,claude-agent
+g-003,issued,"For the fourth quarter of 2023, the Company expects net revenue to be in the range of $3.135 billion to $3.170 billion, representing growth of 13% to 14%.",high,"New forecast for next quarter, compared only with last year.",claude-agent
+g-004,maintained,•Reaffirming 2024 guidance for Adjusted EPS1 of $1.87 to $1.97,high,Keeps its profit forecast.,claude-agent
+g-005,raised,Mr. Joyce will communicate that fourth quarter 2018 core revenue growth is expected to be above the Company’s previously announced guidance and adjusted diluted net earnings per share is expected to be at or near the high-end of the Company’s previously announced guidance.,high,Expects sales growth to beat its earlier forecast.,claude-agent
+g-006,issued,• | Revenue in the range of $2.525 billion to $2.555 billion,high,Forecast figures given with no comparison with earlier ones.,claude-agent
+g-007,raised,"•Increasing fiscal 2024 Adjusted Earnings per Diluted Share guidance range to $26.55 to $27.35, from the previous range of $26.10 to $26.90.",high,New profit range is higher than the previous range it quotes.,claude-agent
+g-008,issued,“Our updated guidance reflects incremental transportation and other expenses related to the loss of our Marietta distribution center.,low,"Sales forecast kept; guidance otherwise ""updated"" for extra costs without stating a direction.",claude-agent
+g-009,issued,"Net interest income | • Increase in net interest income as lease residual adjustment ($17 million in first quarter) does not repeat. All other factors offset each other. | • Net interest income reflects higher loan volume (excluding PPP loans) offset by lower securities yields. In addition, PPP volume and accelerated fees decline.",high,"Outlook table in words, with no comparison with an earlier outlook.",claude-agent
+g-010,none,,medium,Points to an outlook in a separate document but gives no profit or sales forecast here.,claude-agent
+g-011,none,,high,Only announces a dividend.,claude-agent
+g-012,issued,"The company is updating its 2025 non-GAAP operating expense guidance to a range of $2,265 million to $2,325 million, and is maintaining its 2025 non-GAAP tax rate guidance in the range of 22.5% to 24.5%.",high,"One forecast ""updated"" without direction, another kept.",claude-agent
+g-014,raised,Full-year sales volumes continue to trend above original guidance.,low,"Expects volumes above and costs below its original forecast, but never says ""raised"".",claude-agent
+g-015,maintained,FY24 Financial Guidance Remains Unchanged,high,Says its forecast is unchanged.,claude-agent
+g-016,issued,"At its Capital Markets Day (CMD) in March, LyondellBasell launched a new strategy targeting net income of $6.3 billion and $10 billion of normalized EBITDA by 2027.",low,States long-term profit targets; the rest is mostly comment on its markets.,claude-agent
+g-017,issued,"Adjusted net income is expected to be greater than $19.00* per share, an increase of 20% versus 2018 adjusted net income per share.",high,"First forecast for a new year, compared only with last year.",claude-agent
+g-018,none,,high,No forecast; only standard legal wording.,claude-agent
+g-019,maintained,"The company is reaffirming the adjusted 2023 EPS guidance range of $5.55 to $5.75, and long-term adjusted EPS growth rate of 5% to 7% through 2027 off the 2023 midpoint of $5.65.",high,Keeps its profit forecasts.,claude-agent
+g-020,raised,-- Raises Total Revenue and Adjusted Diluted EPS Guidance --,high,Headline says it raised its forecasts.,claude-agent
+g-021,issued,Fiscal year 2024 guidance of 6-9% Recurring revenue growth constant currency,high,First forecast for a new year.,claude-agent
+g-022,issued,Target non-GAAP earnings per share | $6.23 | $6.30,high,Gives target figures for a new period without calling them higher or lower than before.,claude-agent
+g-023,none,,high,No forecast; only standard legal wording.,claude-agent
+g-025,none,,high,Reports vehicle deliveries only; no forecast.,claude-agent
+g-026,raised,Raises FY22 Revenue Guidance to $26.2 Billion to $26.3 Billion,high,Headline says it raised its revenue forecast.,claude-agent
+g-027,none,,high,No forecast anywhere in the text.,claude-agent
+g-028,raised,•Company raises full year 2022 financial guidance,high,Says directly that it raised its forecast.,claude-agent
+g-029,raised,"Based on these results, deconversion revenue estimates have been increased to $20 million for full year fiscal 2026 guidance.",high,Says a full-year revenue estimate was increased.,claude-agent
+g-030,withdrawn,"The Company withdrew guidance on April 9th, 2020 and given uncertainties related to the full impact of the COVID-19 pandemic, the Company is not providing guidance at this time.",high,Withdrew its forecast and still is not giving one.,claude-agent
+g-031,raised,"“We are raising our full year revenues and our adjusted net income per diluted share guidance to $2,765 million and $12.90 at the mid-point respectively, to reflect our second quarter results, the benefit from the AFEX transaction, and the improved macro outlook.",high,Says directly that it is raising its forecasts.,claude-agent
+g-032,raised,"The Company is raising the midpoints of its full year 2025 outlook for property revenue, Adjusted EBITDA, AFFO attributable to AMT common stockholders and AFFO attributable to AMT common stockholders per Share by $40 million, $45 million, $50 million and $0.10, respectively, primarily as a result of estimated positive foreign currency exchange rate fluctuations described above.",high,Raises the middle of its forecast ranges.,claude-agent
+g-033,raised,Fourth quarter 2021 revenue and earnings per share to exceed prior guidance,high,Expects to beat its earlier forecast.,claude-agent
+g-034,raised,"MAA is updating and increasing its prior 2021 guidance for Net income per diluted common share, Core FFO per Share and Core AFFO per Share in addition to updating its expectations for growth of Property revenue, Property operating expense and NOI for the Same Store Portfolio.",high,Says it is increasing its earlier forecast.,claude-agent
+g-035,withdrawn,"Due to uncertainty related to the coronavirus pandemic, the company is not providing revenue or profitability guidance for 2020.",high,Says it is not giving a forecast because of the pandemic.,claude-agent
+g-036,none,,high,No forecast anywhere in the text.,claude-agent
+g-037,raised,Trane Technologies Reports Strong Results and Raises 2023 Revenue and EPS Guidance,high,Headline says it raised its forecasts.,claude-agent
+g-038,raised,"Increases FY 2020 ACV, Revenue and Earnings Guidance",high,Headline says it increased its forecasts.,claude-agent
+g-039,issued,Diamondback is narrowing its full year 2019 guidance for average daily production to between 281.0 to 282.0 MBOE/d and is narrowing full year 2019 CAPEX to between $2.85 - $2.90 billion.,medium,Narrows this year's range without direction and gives a first forecast for next year.,claude-agent
+g-040,raised,Non-GAAP EPS 2(b)(c) | $8.93 to $8.98 | $8.87 to $8.97,high,Updated profit range is above the prior range beside it.,claude-agent
+g-041,none,,high,No forecast anywhere in the text.,claude-agent
+g-042,issued,Keysight’s first fiscal quarter of 2021 revenue is expected to be in the range of $1.14 billion to $1.16 billion.,high,First forecast for a new quarter.,claude-agent
+g-043,none,,low,"Only general confidence in long-term growth, which the rules do not count.",claude-agent
+g-044,none,,high,No forecast; only standard legal wording.,claude-agent
+g-045,raised,"Roper now expects full year 2022 adjusted DEPS of $15.50 - $15.75, compared to previous guidance of $15.25 - $15.55.",high,New range is higher than the previous range it quotes.,claude-agent
+g-046,maintained,"We returned $356 million to shareholders during the quarter and remain confident in delivering our full year guidance,” said Dan Houston, chairman, president, and CEO of Principal®.",medium,Expects to deliver the full-year forecast it already gave.,claude-agent
+g-047,raised,Non-GAAP EPS (2) | $3.18 - $3.39 | $3.35 - $3.60 | 31% - 40%,high,Profit-per-share range is higher than the earlier range shown beside it.,claude-agent
+g-048,issued,The company anticipates the fourth quarter will be even stronger.,medium,"Forecast given in words, with no comparison with an earlier forecast.",claude-agent
+g-049,issued,Cisco expects to achieve the following results for the second quarter of fiscal 2021:,high,First forecast for the next quarter.,claude-agent
+g-050,issued,"•Revenue of $1.85 billion, plus or minus $150 million",high,Forecast for next quarter with no earlier figure to compare.,claude-agent
+g-051,raised,◦Reiterates fiscal 2023 GAAP diluted net EPS to be in the range of $1.42 to $1.46 and raises non-GAAP diluted net EPS guidance to be in the range of $2.11 to $2.15,high,One profit forecast raised and the other kept.,claude-agent
+g-052,maintained,Affirms full-year 2025 Core Earnings guidance of $2.40 to $2.60 per share and,high,Keeps its full-year profit forecast.,claude-agent
+g-053,none,,high,No forecast; only standard legal wording.,claude-agent
+g-054,issued,"•Adjusted EBITDA of approximately $5.6 billion, over 30 percent growth compared to 2023",medium,"Gives a forecast; growth is against last year, not against an earlier forecast.",claude-agent
+g-055,none,,high,No forecast; only standard legal wording.,claude-agent
+g-056,none,,high,No forecast of results; only standard legal wording.,claude-agent
+g-057,raised,"Given this strong momentum, we are confident in achieving the high end of our full-year target.”",low,"Expects the top end of its target, though that covers one improvement program only.",claude-agent
+g-058,issued,"For the full-year 2024, Trimble expects to report revenue between $3,570 million and $3,670 million and non-GAAP EPS of $2.60 to $2.80.",high,Forecast figures given with no comparison with earlier ones.,claude-agent
+g-059,none,,high,No forecast; only standard legal wording.,claude-agent
+g-060,issued,"•2022 earnings per share expected to be in the range of $4.06 – $4.26 per share, and on an adjusted basis, to be in the range of $4.10 – $4.30 per share",high,First forecast for a new year.,claude-agent
+g-061,raised,"•Raising expected 2023 earnings per share to be in the range of $3.76 – $3.86 per share, and on an adjusted basis, $3.65 – $3.75 per share",high,Says directly that it raised its profit forecast.,claude-agent
+g-062,raised,Acceleration in revenue growth and profit across all segments; Raises outlook for full-year revenue growth and free cash flow,high,Headline says it raised its full-year outlook.,claude-agent
+g-063,none,,high,No forecast; only standard legal wording.,claude-agent
+g-064,none,,high,No forecast anywhere in the text.,claude-agent
+g-065,issued,◦A mid-single-digit percentage decline in total net sales relative to the same period in the prior year.,medium,"Updated forecast, without saying whether it is higher or lower than before.",claude-agent
+g-066,raised,Howmet Aerospace Delivers Third Quarter 2021 Sequential Revenue Growth; Raises Adjusted EPS Guidance1,high,Headline says it raised its profit forecast.,claude-agent
+g-067,none,,medium,Only a passing remark about possible margin improvement; no forecast.,claude-agent
+g-068,none,,medium,"Outlook section holds only general statements, no forecast of results.",claude-agent
+g-069,none,,low,Only vague hopes to improve profitability; no actual forecast.,claude-agent
+g-070,issued,"The Company updated its full year financial outlook for fiscal 2026, which includes a 53rd week.",high,"Says only ""updated"", not whether up or down.",claude-agent
+g-071,raised,The Company is raising its full-year 2025 constant currency sales growth guidance to the range of +5.5% to +7.5%.,high,Says directly that it raised its forecast.,claude-agent
+g-072,maintained,Amcor reports first quarter result and reaffirms outlook for fiscal 2024,high,Headline says it keeps its forecast.,claude-agent
+g-073,lowered,Bristol Myers Squibb is updating its 2020 GAAP EPS guidance range from $0.75 - $0.95 to $0.37 to $0.57.,high,One profit forecast cut and the other kept.,claude-agent
+g-075,maintained,The company’s guidance for full-year 2023 is unchanged.,high,Says its forecast is unchanged.,claude-agent
+g-076,lowered,We are revising our 2023 full year net sales and operating EBITDA guidance to reflect near-term volume headwinds and are also planning additional restructuring actions with realization of savings expected to begin later in the first quarter of 2024.,medium,Revises sales and profit forecasts because of weaker volumes; does not show the old figures.,claude-agent
+g-077,lowered,"In addition, given the current macro-economic headwinds that are impacting the Company’s U.S. delivery business in particular, the Company is updating its two-to three-year outlook from 6% to 10% global retail sales growth, excluding foreign currency impact to 4% to 8% global retail sales growth, excluding foreign currency impact and global net unit growth from 6% to 8% to 5% to 7%.",high,Multi-year sales growth forecast cut from 6-10% to 4-8%.,claude-agent
+g-078,issued,"For 2020, we are targeting organic growth of 3%.",high,First targets for a new year.,claude-agent
+g-079,none,,high,No forecast; only standard legal wording.,claude-agent
+g-080,none,,high,No forecast anywhere in the text.,claude-agent
+g-081,mixed,Segment Margin | 23.2% - 23.5% | 23.0% - 23.2%,high,"Sales and adjusted profit-per-share ranges went up, but the profit margin range was cut.",claude-agent
+g-082,issued,"Net sales | $18,700 - $19,300",high,Gives new forecast figures without comparing them with an earlier forecast.,claude-agent
+g-083,raised,•2023 reported EPS guidance raised $1.02 to the range of $9.20 to $9.40 and non-GAAP EPS guidance raised $1.05 to the range of $9.70 to $9.90.,high,Says directly that both profit forecasts were raised.,claude-agent
+g-084,none,,high,No forecast; only standard legal wording.,claude-agent
+g-085,raised,"The company now expects full year 2021 Adjusted EBITDA for the segment will be approximately $290 million, an increase from the $255 million previously expected.",medium,"Lifts the full-year profit forecast, but for one business segment only.",claude-agent
+g-086,raised,"As a result, we now expect to meet or exceed each of our financial targets for the year.",medium,Expects to meet or beat its targets and lifts sales growth; higher costs muddy the picture.,claude-agent
+g-087,issued,Diluted earnings per share are now expected to be in the range of $14.27 to $14.47 for the year.,medium,"Sales forecast kept; profit ""now expected"" at a new range without direction.",claude-agent
+g-089,issued,Core FFO | $4.79 | $4.87,high,Forecast table with no mention of earlier figures.,claude-agent
+g-090,none,,high,No forecast; only standard legal wording.,claude-agent
+g-091,issued,"For 2024, the Company now expects net revenue to be in the range of $10.375 billion to $10.475 billion, representing growth of 8% to 9%, or 6% to 7% excluding the 53rd week of 2024.",medium,"Says ""now expects"" but never gives the old range or direction.",claude-agent
+g-092,none,,high,No forecast; only standard legal wording.,claude-agent
+g-093,none,,high,Only announces a dividend.,claude-agent
+g-095,mixed,● | FY24 Reported EPS guidance of $8.75 to $8.90 (previously $8.75 to $8.95),low,Reported profit range lost its top end while the adjusted range's low end rose.,claude-agent
+g-096,mixed,•Diluted earnings per share of approximately $12.10 to $12.35 (previously $12.15 to $12.40),high,"Sales forecast raised, but profit margin and reported profit per share cut.",claude-agent
+g-097,raised,The company has increased its financial outlook for 2019.,high,Says directly that it increased its forecast.,claude-agent
+g-098,raised,"After our strong first-quarter performance, Williams expects Adjusted EBITDA at the top half of its 2024 guidance range of $6.8 billion and $7.1 billion.",high,Expects to land in the upper half of its existing range.,claude-agent
+g-099,none,,high,No forecast of results; only a dividend and legal wording.,claude-agent
+g-100,raised,"Adjusted diluted EPS guidance has been raised from the previous expectation of $8.25 to $8.50 to a range of $8.40 to $8.60, reflecting growth of 6 percent to 9 percent versus last fiscal year.",high,Says directly that the profit forecast was raised.,claude-agent

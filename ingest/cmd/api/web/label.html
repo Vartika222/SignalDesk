@@ -85,7 +85,7 @@ summary { cursor: pointer; font-weight: 600; }
       <p><b>Guidance</b> is the company's own forecast for a future period: "we expect full-year revenue of $4.1 to $4.3 billion", "EPS outlook of $2.10". Past results are not guidance.</p>
       <p>Look for a section called <b>Outlook</b> or <b>Guidance</b>, usually near the end before the tables. <b>Find guidance words</b> highlights words like "outlook", "guidance", "expects" and "raises" and jumps to each in turn; they are only hints, so read the sentence around them.</p>
       <p>Judge from the release's own words. If it says "raises", "increases" or "lowers", use that. If it gives numbers without saying how they compare to before, choose <b>Issued</b>.</p>
-      <p>Several numbers moving different ways (revenue up, EPS down) is <b>Mixed</b>. Quarter-only or one-line comments like "we remain confident" are <b>No guidance</b>.</p>
+      <p>Several numbers moving different ways (revenue up, EPS down) is <b>Mixed</b>. A forecast for just the next quarter counts. Vague comments like "we remain confident" are <b>No guidance</b>.</p>
       <p>Keyboard: <kbd>1</kbd>–<kbd>7</kbd> pick a label, <kbd>←</kbd> <kbd>→</kbd> move (when not typing).</p>
     </details>
   </aside>
@@ -156,7 +156,7 @@ async function save(cells) {
 }
 
 // Highlight guidance words in the release (plain word search, not the model) and step through them.
-const WORDS = /\b(outlook|guidance|forecasts?|expects?|anticipates?|raises?|raising|reaffirm\w*|reiterat\w*|lowers?|lowering|withdr\w*|suspend\w*)\b/gi;
+const WORDS = /\b(outlook|guidance|forecasts?|expect(?:s|ed)?|anticipate[sd]?|rais(?:es?|ed|ing)|(?:re)?affirm\w*|reiterat\w*|maintain(?:s|ed|ing)|lower(?:s|ed|ing)?|withdr\w*|suspend\w*)\b/gi;
 let marks = [], at = -1;
 function highlight() {
   const d = $("doc").contentDocument;
@@ -183,7 +183,11 @@ function highlight() {
   }
   $("hits").textContent = marks.length ? `${marks.length} found` : "none found";
 }
-$("doc").addEventListener("load", () => { marks = []; at = -1; $("hits").textContent = ""; });
+$("doc").addEventListener("load", () => {
+  marks = []; at = -1; $("hits").textContent = "";
+  // Pictures are never downloaded; a missing cover image can fill the screen and hide the text below it.
+  for (const img of $("doc").contentDocument.images) img.style.setProperty("display", "none", "important");
+});
 $("find").onclick = () => {
   if (!marks.length) highlight();
   if (!marks.length) return;

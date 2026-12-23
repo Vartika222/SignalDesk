@@ -202,12 +202,57 @@ def universe_cmd(start: str = "2019-01-01", end: str = "2025-12-31",
 
 @app.command("guidance")
 def guidance_cmd(start: str = "2019-01-01", end: str = "2026-01-01",
-                 limit: int = typer.Option(None, help="stop after this many releases")):
+                 limit: int = typer.Option(None, help="stop after this many releases"),
+                 share: float = typer.Option(None, help="only this random share of the releases the event"
+                                                        " study can use (0.15 = the study's sample)"),
+                 universe_csv: str = "eval/universe/sp500_2019_2025.csv"):
     """Label each earnings release raised / lowered / ... (resumes where a stopped run left off)."""
+    from pathlib import Path
+
     from signaldesk import guidance
 
     with db.connect() as conn:
-        typer.echo(f"processed {guidance.run(conn, start=start, end=end, limit=limit)} releases")
+        only = guidance.study_sample(conn, Path(universe_csv), share) if share is not None else None
+        typer.echo(f"processed {guidance.run(conn, start=start, end=end, limit=limit, only=only)} releases")
+
+
+@app.command("guidance-eval")
+def guidance_eval_cmd(split: str = "dev", sheet: str = "eval/labels/guidance.csv"):
+    """Agreement between the guidance extractor and the hand labels, with a 95% bootstrap CI."""
+    from collections import Counter
+    from pathlib import Path
+
+    from signaldesk import guidance
+    from signaldesk.evaluation import bootstrap_ci
+
+    with db.connect() as conn:
+        rows = guidance.score(conn, Path(sheet), split)
+    top = Counter(r["human"] for r in rows).most_common(1)[0]
+    for name, part in (("all", rows), ("without AI-helped labels", [r for r in rows if not r["helped"]])):
+        mean, lo, hi = bootstrap_ci([r["human"] == r["model"] for r in part])
+        typer.echo(f"{split}, {name}: {mean:.2f} [{lo:.2f}, {hi:.2f}] n={len(part)}")
+    typer.echo(f"always guessing '{top[0]}': {top[1] / len(rows):.2f}")
+    for label in guidance.LABELS:
+        said = [r for r in rows if r["model"] == label]
+        true = [r for r in rows if r["human"] == label]
+        hit = sum(r["human"] == label for r in said)
+        typer.echo(f"  {label:10} precision {hit}/{len(said)}  recall {hit}/{len(true)}")
+    for r in rows:
+        if r["human"] != r["model"]:
+            typer.echo(f"  {r['id']} {r['ticker']}: human {r['human']}, model {r['model']} ({r['check']})")
+
+
+@app.command("prices")
+def prices_cmd(universe_csv: str = "eval/universe/sp500_2019_2025.csv",
+               limit: int = typer.Option(None, help="stop after this many companies")):
+    """Fill the daily price cache from Tiingo's free tier (500 symbols a month; resumes)."""
+    from pathlib import Path
+
+    from signaldesk import prices
+
+    with db.connect() as conn:
+        c = prices.run(conn, prices.plan(Path(universe_csv)), limit=limit)
+    typer.echo(", ".join(f"{k} {v}" for k, v in c.items()))
 
 
 @app.command("worker")
