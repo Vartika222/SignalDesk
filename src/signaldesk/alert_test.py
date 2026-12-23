@@ -105,3 +105,27 @@ def write_sheet(conn: psycopg.Connection, reading_dir: Path) -> int:
                 f"{ticker}, {at.date()}\n\nSTART OF RELEASE\n{text[:800]}\n\nWHAT IT SAYS ABOUT ITS FORECAST\n"
                 f"{find_passage(text, limit=6000) or '(no forecast wording found)'}\n")
     return len(picked)
+
+
+def score(rows: list[dict]) -> dict:
+    """Correct alerts per pool and label. The answer is the owner's if given, else what both readers said;
+    a release they disagree on counts as open until the owner settles it."""
+    out: dict = {}
+    for r in rows:
+        agreed = r["reader_1"] if r["reader_1"] == r["reader_2"] != "unclear" else ""
+        answer = r["owner"] or agreed
+        s = out.setdefault((r["pool"], r["alert"]), {"right": 0, "wrong": 0, "open": 0})
+        if not answer:
+            s["open"] += 1
+        elif r["alert"] == clarity.NOT_SURE:  # held back: was there a clear change to report after all?
+            s["wrong" if answer in ("raised", "lowered") else "right"] += 1
+        else:
+            s["right" if answer == r["alert"] else "wrong"] += 1
+    return out
+
+
+def interval(right: int, n: int) -> tuple[float, float]:
+    """95% Wilson interval for a share. Unlike resampling it stays honest when nearly all are right."""
+    z = 1.96
+    mid, half = right / n + z * z / (2 * n), z * ((right / n * (1 - right / n) + z * z / (4 * n)) / n) ** 0.5
+    return max(0.0, (mid - half) / (1 + z * z / n)), min(1.0, (mid + half) / (1 + z * z / n))

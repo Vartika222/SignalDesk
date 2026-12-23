@@ -144,7 +144,8 @@ list. `TestWatcherSurvivesBeingKilled` force-kills it repeatedly against a fake 
 filing is stored exactly once.
 
 An alert says "raised" or "lowered" only when plain rules find the release saying so in clear words or numbers
-**and** the local model agrees. Otherwise it says "not sure" (`clarity.py`). Its accuracy test is not finished.
+**and** the local model agrees. Otherwise it says "not sure" (`clarity.py`). On 2026 releases
+"raised" is right 88 times in 100 and "lowered" 12 in 14, short of the 90% target; provisional until the owner's check.
 
 ## Data and terms
 
