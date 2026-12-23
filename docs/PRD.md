@@ -33,6 +33,14 @@ The quote shown is the sentence the rules found. Everything else is "not sure" (
 - **Pass:** at least 90% of "raised" and of "lowered" alerts correct in the main set, with n and a 95% interval.
   Agreement between AI readers is not proof, and the write-up says so. The rules do not change after this.
 
+**Result: live-v1 failed** (24 Dec 2026, findings log). **live-v2's test, fixed on 24 Dec 2026 before any of its
+releases exist:**
+- **Set:** releases the watcher stores for the followed companies, accepted by the SEC from 1 January to 31 March
+  2027. 100 "raised" alerts at random (all, if fewer), every "lowered" alert up to 100, and 40 "not sure".
+- Same two blind readers, same owner check, same pass mark: at least 90% of "raised" and of "lowered" correct, with n
+  and a 95% interval. Under 30 "lowered" alerts, that half is reported as too few to judge.
+- live-v2 does not change during the test. Until it passes, nothing claims 90%.
+
 **Not building:** Kafka, Kubernetes, trading agents, buy/sell advice, a mobile app, more chatbot features.
 
 **Known limits.** Companies often publish earnings on a newswire before filing, so this does not beat the
@@ -297,6 +305,7 @@ What real data changed, in order. Each entry names the evidence.
 | 24 Dec 2026 | **The "not sure" rule on development releases (2019-2025):** it publishes 248 of 501 model "raised" labels and 24 of 105 "lowered". Reading them, nearly all published ones looked right, while many of the "lowered" ones held back were not cuts (spending, debt, narrowed ranges, falls against last year) | One AI read-through while building the rule, not a measurement | Accuracy comes only from the test above. About half the raises and most cuts will say "not sure" |
 | 24 Dec 2026 | **Postgres restarted itself twice under load.** It ran as PID 1 in its container, so it adopted health checks that timed out and took their exit code for a crashed backend. The watcher and live labeller reconnected and lost nothing; the test's batch job stopped at 427 of 1,988 releases | `docker logs`; one orphaned `exit 2` reproduces it on the old setup and not on the new one | `init: true` and a slower health check. The test resumed; since its 100 raised and 40 not-sure releases were already drawn, the model is now asked only about possible "lowered" ones, which leaves the sample unchanged |
 | 24 Dec 2026 | **live-v1 misses the 90% mark; the owner settled the 7 open releases by accepting the suggested answers; the spot check of 10 is still open.** 2026: raised 88/100 correct (95% interval 80–93%), lowered 12/14 (60–96%). Older lowered, reported separately: 62/75 (73–90%). The one judgement call among the raised (Pfizer) moves it to 89 at most. Of 40 releases held back as not sure, 7 did have a clear raise or cut | `eval/labels/alerts.csv`; two blind AI readers, same answer on 225 of 229 | Most wrong "raised" alerts came from releases that raised one forecast and cut another. Wrong "lowered" alerts were mostly about costs, a quarter already over, or the reason for a write-down. Fix in a new version; these 229 releases are used up, so it needs a fresh test on releases filed from January 2027 |
+| 24 Dec 2026 | **live-v2 fixes the mistakes live-v1 made.** It searches the whole release, including "prior / updated guidance" tables, for a forecast moving the other way, and ignores costs, quarters already over, earlier changes and reasons for write-downs. On the used-up test releases it keeps 87 of 88 right "raised" alerts and holds back 8 of 12 wrong ones; 2026 "lowered": 11 of 12 kept, both wrong ones held; older "lowered": 61 of 62 kept, all 13 wrong ones held | `clarity.py`; the 229 test releases and 1,874 from 2019-2025 | **Not an accuracy measurement:** the rule was built from these mistakes, so new releases will score lower. On the 2019-2025 releases it says "raised" 253 times (v1: 258) and "lowered" 86 (v1: 102). Real test: January to March 2027 |
 
 ## Open questions
 

@@ -1,12 +1,13 @@
 """Is the wording clear enough to publish "raised" or "lowered"?
 
 The model's label alone is not. A label goes out only when the release itself says the same thing in one
-of two ways, and nothing in the passage says the opposite:
+of two ways, and nothing in the whole release says the opposite, in words, numbers or a guidance table:
 - in words:   "raises full-year revenue guidance", "our outlook has been lowered"
 - in numbers: "now expects EPS of $2.40 to $2.60, compared to its previous guidance of $2.10 to $2.30"
 Everything else is "not_sure". No model is involved here: this is the part that must be trusted.
 
-Built on 2019-2025 releases only. The live accuracy test uses 2026 releases.
+live-v1 failed its accuracy test on 2026 releases (docs/PRD.md, 24 Dec 2026). live-v2 fixes the kinds of
+mistake it made and was built on 2019-2025 releases. Its own test is on releases filed from January 2027.
 """
 
 from __future__ import annotations
@@ -19,12 +20,12 @@ import psycopg
 from signaldesk.config import settings
 from signaldesk.guidance import KIND, RE_BOILERPLATE, RE_SENTENCE, Signal, extract, find_passage
 from signaldesk.llm import Backend, default_backend
-from signaldesk.parse import html_to_text
+from signaldesk.parse import RE_SAFE_HARBOR, html_to_text
 
 log = logging.getLogger(__name__)
 
 NOT_SURE = "not_sure"
-VERSION = "live-v1"  # frozen before any 2026 result was read; change it with any change to the rule
+VERSION = "live-v2"  # frozen before any 2027 release; change it with any change to the rule
 
 _NOUN = r"(?:guidance|outlook|forecasts?)"
 _UP = r"(?:rais(?:es?|ed|ing)|increas(?:es?|ed|ing)|lift(?:s|ed|ing)?|boost(?:s|ed|ing)?|hik(?:es?|ed|ing))"
@@ -39,12 +40,23 @@ _WORDS = {
 }
 # A higher forecast for these is not good news about results, and a lower one is not bad news.
 _NOT_RESULTS = re.compile(
-    r"\b(capex|capital|expen(?:se|ses|ditures?)|costs?|spending|debt|leverage|tax|interest|dividends?|"
-    r"repurchases?|buybacks?|share count|shares outstanding|emissions?|synerg\w+|headcount|charges?|savings|"
-    r"depreciation|amortization|dispositions?|acquisitions?|oil price|rig count)\b", re.I)
+    r"\b(capex|capital|expen(?:se|ses|ditures?)|costs?|spend|spending|debt|leverage|tax|interest(?![- ]rate)|"
+    r"dividends?|repurchases?|buybacks?|share count|shares outstanding|emissions?|synerg\w+|headcount|charges?|"
+    r"savings|depreciation|amortization|sbc|sg&a|g&a|loe|proceeds|dispositions?|acquisitions?|oil price|"
+    r"rig count)\b", re.I)
+_RESULTS = re.compile(
+    r"\b(revenues?|sales|eps|earnings|income|ebitda\w*|margins?|ffo\w*|affo\w*|noi|cash flows?|profits?|"
+    r"production|volumes?|bookings|billings|growth|arr|full[- ]year|fiscal|annual)\b", re.I)
 _SKIP = re.compile(
     r"\b(moody|fitch|s&p global|credit rating|ratings?|impairments?|fair value|goodwill|"
-    r"previously (?:raised|increased|lowered|reduced))\b", re.I)
+    r"previously (?:raised|increased|lowered|reduced)|continues? to expect|to account for|mitigat\w+|"
+    r"more than offset|compared (?:to|with) the \w+ quarter of)\b", re.I)
+_WRITE_DOWN = re.compile(r"\b(impairments?|goodwill|carrying value|fair value)\b", re.I)
+# "We lowered our guidance on October 10th" reports an earlier change.
+_EARLIER = re.compile(r"^[^.;]{0,40}\b(?:on|in|last)\s(?:jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec|"
+                      r"month|quarter)", re.I)
+_EARLY = re.compile(r"\bpreliminary (?:results|financial|unaudited|net|q[1-4]|"
+                    r"(?:first|second|third|fourth)[- ]quarter)", re.I)
 # Words between verb and noun that show the verb belongs to something else.
 _OTHER = re.compile(
     r"\b(compared|versus|than|consistent|exceed\w*|reflect\w*|due|despite|against|above|below|reaffirm\w*|"
@@ -60,12 +72,17 @@ _UNIT = r"\s?(?:%|percent|billion|million|bps|basis points|cents)?"
 _VALUE = re.compile(rf"({_NUM})({_UNIT})(?:\s?(?:to|-|–|—|and)\s?({_NUM})({_UNIT}))?", re.I)
 _PRIOR = re.compile(r"\b(?:compared (?:to|with)|versus|vs\.?|from|up from|down from|than)\b[^.;|]{0,40}?"
                     r"\b(?:previous(?:ly)?|prior|original|earlier|initial)\b"
-                    r"(?!\s+(?:year|quarter|period|fiscal))[^.;|\d$]{0,80}", re.I)
+                    r"(?![\s-]+(?:year|quarter|period|fiscal))[^.;|\d$]{0,80}", re.I)
 
 _RANGE = rf"{_NUM}{_UNIT}\s?(?:to|-|–|—|and)\s?{_NUM}{_UNIT}"
 _REVISED = re.compile(r"\b(?:revis|updat|chang|adjust|narrow|rais|lower|increas|reduc|previous)", re.I)
 _OLD_TO_NEW = re.compile(rf"\b(?:from|range of)\s({_RANGE})\sto\s({_RANGE})", re.I)
 _NEW_FROM_OLD = re.compile(rf"({_RANGE})[\s,]+from\s({_RANGE})", re.I)
+_FROM_PREVIOUS = re.compile(rf"({_NUM}{_UNIT})[\s,]+from\s(?:approximately\s|about\s|~)?({_NUM}{_UNIT})\s"
+                            r"(?:previous|prior)", re.I)
+# With these a bigger number is worse.
+_SHRINK = re.compile(r"\b(declin\w+|decreas\w+|loss(?:es)?|down(?! from))\b", re.I)
+_WORSE_IF_HIGHER = re.compile(r"\bratio\b|\bchurn\b|\bvacanc|\bimpact\b|\bheadwind", re.I)
 
 
 def _value(m: re.Match) -> tuple[float, float, str] | None:
@@ -93,7 +110,8 @@ def _by_numbers(sentence: str) -> str | None:
         return None
     if _REVISED.search(sentence) and (m := _OLD_TO_NEW.search(sentence)):
         old, new = _value(_VALUE.match(m[1])), _value(_VALUE.match(m[2]))
-    elif _REVISED.search(sentence) and (m := _NEW_FROM_OLD.search(sentence)):
+    elif _REVISED.search(sentence) and (m := _NEW_FROM_OLD.search(sentence)) or (
+            m := _FROM_PREVIOUS.search(sentence)):
         new, old = _value(_VALUE.match(m[1])), _value(_VALUE.match(m[2]))
     elif p := _PRIOR.search(sentence):
         before, after = _figures(sentence[: p.start()]), _figures(sentence[p.end():])
@@ -102,6 +120,10 @@ def _by_numbers(sentence: str) -> str | None:
         new, old = _value(before[-1]), _value(after[0])
     else:
         return None
+    return _compare(new, old)
+
+
+def _compare(new: tuple | None, old: tuple | None) -> str | None:
     if not new or not old or new[2] != old[2] or new[:2] == old[:2]:
         return None
     if new[0] >= old[0] and new[1] >= old[1]:
@@ -111,33 +133,125 @@ def _by_numbers(sentence: str) -> str | None:
     return None  # one end up, the other down: only narrowed or widened
 
 
+def _flip(way: str | None) -> str | None:
+    return {"raised": "lowered", "lowered": "raised"}.get(way or "")
+
+
 def _by_words(sentence: str) -> set[str]:
     found = set()
     for way, patterns in _WORDS.items():
         for pat in patterns:
             for m in pat.finditer(sentence):
-                before = sentence[max(0, m.start() - 60): m.start()]
-                if not (_NOT_RESULTS.search(before + m[1]) or _OTHER.search(m[1]) or _KEPT.search(before)):
+                before, after = sentence[max(0, m.start() - 60): m.start()], sentence[m.end():]
+                about = re.match(r"\s*(?:range\s)?(?:for|of|on)\s[^.;|]{0,60}", after)  # guidance for <what>
+                if not (_NOT_RESULTS.search(before + m[1]) or _OTHER.search(m[1]) or _KEPT.search(before)
+                        or _EARLIER.search(after)
+                        or about and _NOT_RESULTS.search(about[0]) and not _RESULTS.search(about[0])):
                     found.add(way)
     return found
 
 
-def clear_direction(passage: str) -> tuple[str | None, str]:
-    """("raised" or "lowered", the sentence that says so), or (None, "") when the wording is unclear."""
+def _sentences(text: str) -> list[str]:
+    return [t.strip() for t in RE_SENTENCE.split(text) if t.strip()]
+
+
+_OLD_COLUMN = re.compile(r"\b(?:prior|previous(?:ly)?|original|initial)\b(?![\s-]+(?:year|quarter|period))",
+                         re.I)
+# Rows that are costs, or say little about results.
+_OTHER_ROW = re.compile(r"research|r&d|marketing|administrative|other (?:income|expense)|square f|d&a|tax|"
+                        r"net cash|stores?\b|currency|weighted|shares", re.I)
+_YEAR = re.compile(r"\b(?:19|20|fy ?)\d\d\b", re.I)
+_NEW_COLUMN = re.compile(r"\b(?:current|updated|revised|new|guidance|outlook)\b", re.I)
+_NOT_A_COLUMN = re.compile(r"\b(?:change|adjustment|actual|midpoint|impact|vs|versus|quarter|q[1-4]|ytd)\b",
+                           re.I)
+_CELL_FROM = re.compile(r"\b(?:previously|prior|(?:revised|raised|lowered|increased|decreased) from)\b", re.I)
+
+
+def _cell(text: str) -> tuple[float, float, str] | None:
+    found = _figures(re.sub(r"(?<=[a-z])-(?=\d)", " ", text, flags=re.I))  # "High-12%" is not minus 12
+    v = _value(found[0]) if found else None
+    if v and v[0] >= 0 and re.search(r"\b(?:down|declin\w+|decreas\w+|loss)\b", text, re.I):
+        return -v[1], -v[0], v[2]  # "Down 8% to 9%"
+    return v
+
+
+def _by_tables(text: str) -> set[str]:
+    """Which ways the rows of a "prior guidance | updated guidance" table moved."""
+    ways: set[str] = set()
+    columns: tuple[int, int, int] | None = None  # old column, new column, header length
+    for line in text.split("\n"):
+        if "|" not in line:
+            if len(line) > 80:
+                columns = None
+            continue
+        cells = [c.strip() for c in line.split("|")]
+        titles = [(i, c) for i, c in enumerate(cells) if len(c) < 80 and not _figures(_YEAR.sub("", c))]
+        old = [i for i, c in titles if _OLD_COLUMN.search(c)]
+        new = [i for i, c in titles if _NEW_COLUMN.search(c) and i not in old and not _NOT_A_COLUMN.search(c)]
+        if len(old) == 1 and new:
+            columns = old[0], min(new, key=lambda i: abs(i - old[0])), len(cells)
+            continue
+        label = cells[0]
+        if _NOT_RESULTS.search(label) or _OTHER_ROW.search(label) or _WORSE_IF_HIGHER.search(label):
+            continue
+        way = None
+        if at := next((i for i, c in enumerate(cells) if i > 1 and _CELL_FROM.search(c)), None):
+            way = _compare(_cell(cells[at - 1]), _cell(cells[at]))
+        elif columns and len(cells) - columns[2] in (0, 1):
+            shift = len(cells) - columns[2]  # the header often leaves out the cell above the row names
+            way = _compare(_cell(cells[columns[1] + shift]), _cell(cells[columns[0] + shift]))
+        if way:
+            ways.add(_flip(way) if re.search(r"\bloss(?:es)?\b", label, re.I) and "(" not in line else way)
+    return ways
+
+
+def _against(text: str, way: str) -> bool:
+    """Does anything in the release move a forecast of results the other way? Looser than the evidence
+    for an alert, because a false alarm here only costs a "not sure"."""
+    other = _flip(way)
+    if other in _by_tables(text):
+        return True
+    for sentence in _sentences(text):
+        if len(sentence) > MAX_SENTENCE or _SKIP.search(sentence) or _WRITE_DOWN.search(sentence):
+            continue
+        if other in _by_words(sentence) and not _NOT_RESULTS.search(sentence[:40]):
+            return True
+        if not (_NOT_RESULTS.search(sentence) or _WORSE_IF_HIGHER.search(sentence)):
+            moved = _by_numbers(sentence)
+            shrinks = re.search(r"\b(?:loss(?:es)?|declin\w+)\b", sentence, re.I) and "(" not in sentence
+            if (_flip(moved) if shrinks else moved) == other:
+                return True
+    return False
+
+
+def clear_direction(text: str, passage: str | None = None) -> tuple[str | None, str]:
+    """("raised" or "lowered", the sentence that says so), or (None, "") when the wording is unclear.
+    The sentence comes from the passage; the whole release is searched for anything against it."""
+    cut = RE_SAFE_HARBOR.search(text)
+    body = text[: cut.start()] if cut and cut.start() > 2000 else text
+    everything = _sentences(text)
     seen: dict[str, str] = {}
-    for sentence in RE_SENTENCE.split(passage):
-        sentence = sentence.strip()
+    for sentence in _sentences(text if passage is None else passage):
         if len(sentence) > MAX_SENTENCE or RE_BOILERPLATE.search(sentence) or _SKIP.search(sentence):
             continue
+        if _NOT_RESULTS.search(sentence) and not _RESULTS.search(sentence):
+            continue
+        at = everything.index(sentence) if sentence in everything else None
+        around = " ".join(everything[max(0, at - 2): at + 3]) if at is not None else ""
         ways = _by_words(sentence)
-        if not _NOT_RESULTS.search(sentence):
+        if re.search(r"\boutlook\b", sentence, re.I) and _WRITE_DOWN.search(around):
+            ways = set()  # the reason for a write-down, not a change to guidance
+        # Early results for a quarter already over are compared with its forecast; that is not a new forecast.
+        early = at is not None and _EARLY.search(" ".join(everything[max(0, at - 5): at + 1]))
+        if not (_NOT_RESULTS.search(sentence) or _SHRINK.search(sentence) or early):
             ways |= {_by_numbers(sentence)} - {None}
         for way in ways:
             if way not in seen or len(sentence) < len(seen[way]):
                 seen[way] = sentence
     if len(seen) != 1:
         return None, ""
-    return next(iter(seen.items()))
+    way, quote = next(iter(seen.items()))
+    return (None, "") if _against(body, way) else (way, quote)
 
 
 def alert(conn: psycopg.Connection, text: str, *, backend: Backend | None = None) -> Signal:
@@ -146,7 +260,7 @@ def alert(conn: psycopg.Connection, text: str, *, backend: Backend | None = None
     The wording is checked first because it is quick; the model is asked only when the wording is clear,
     and has to agree."""
     passage = find_passage(text)
-    way, quote = clear_direction(passage)
+    way, quote = clear_direction(text, passage)
     if not way:
         return Signal(NOT_SURE, "", "", "unclear_wording", passage)
     model = extract(conn, text, backend=backend)

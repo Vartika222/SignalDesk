@@ -64,7 +64,8 @@ def label_pool(conn: psycopg.Connection, pool: str, skip: int = 0) -> str:
         if value is None and n > skip:
             all_labels = pool == "2026" and (seen["raised"] < PER_LABEL or seen[clarity.NOT_SURE] < NOT_SURE)
             raw = (settings.data_dir / raw_path).read_bytes()
-            if all_labels or clarity.clear_direction(find_passage(html_to_text(raw)))[0] == "lowered":
+            text = html_to_text(raw)
+            if all_labels or clarity.clear_direction(text, find_passage(text))[0] == "lowered":
                 value = clarity.save_alert(conn, doc_id, raw, backend=b)
         seen[value] += 1
         if n % 100 == 0:

@@ -143,9 +143,10 @@ The feed only goes back a day or two, so after downtime the watcher also asks th
 list. `TestWatcherSurvivesBeingKilled` force-kills it repeatedly against a fake SEC and checks that every
 filing is stored exactly once.
 
-An alert says "raised" or "lowered" only when plain rules find the release saying so in clear words or numbers
-**and** the local model agrees. Otherwise it says "not sure" (`clarity.py`). On 2026 releases
-"raised" is right 88 times in 100 and "lowered" 12 in 14, short of the 90% target; the owner's spot check of 10 is still open.
+An alert says "raised" or "lowered" only when plain rules find the release saying so in clear words or numbers,
+nothing else in the release moves a forecast the other way, **and** the local model agrees. Otherwise it says "not
+sure" (`clarity.py`). The first version was right on 88 of 100 "raised" and 12 of 14 "lowered" alerts from 2026, short
+of the 90% target. The second fixes the kinds of mistake it made and is untested until releases from January 2027.
 
 ## Data and terms
 
