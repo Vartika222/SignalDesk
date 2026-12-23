@@ -149,7 +149,7 @@ func TestAskForwardsToWorker(t *testing.T) {
 		t.Fatalf("worker down: %d", resp.StatusCode)
 	}
 
-	for _, path := range []string{"/", "/grade"} {
+	for _, path := range []string{"/", "/ask", "/grade", "/style.css"} {
 		resp, _ = http.Get(srv.URL + path)
 		if resp.StatusCode != 200 {
 			t.Fatalf("%s: %d", path, resp.StatusCode)

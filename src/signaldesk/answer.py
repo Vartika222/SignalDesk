@@ -162,7 +162,7 @@ def ask(
         return Answer(
             question,
             "refused_unverified",
-            "None of the model's quotes could be verified against the "
+            "The model gave no quote that could be verified against the "
             "filings, so no answer is given. The closest passages are listed below.",
             checks,
             passages,

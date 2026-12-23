@@ -3,96 +3,80 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Signal Desk</title>
+<title>Ask · Signal Desk</title>
+<link rel="stylesheet" href="/style.css">
 <style>
-:root {
-  --bg: #f7f7f5; --card: #fff; --text: #1c1c1a; --muted: #6b6b66; --line: #e3e3de;
-  --accent: #2f5bd3; --ok: #1f7a3f; --ok-bg: #e7f4ec; --warn: #9a5b00; --warn-bg: #fdf1dc; --bad: #b42318; --bad-bg: #fde8e6;
-  --mark: #fff2a8; --on-accent: #fff;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #131312; --card: #1d1d1b; --text: #ecece8; --muted: #9a9a94; --line: #33332f;
-    --accent: #7b9cff; --ok: #6fd28f; --ok-bg: #1b3324; --warn: #f0b45a; --warn-bg: #3a2c14; --bad: #ff8a80; --bad-bg: #3d1d1a; --mark: #5a4d00; --on-accent: #0d1530; }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
-header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-h1 { font-size: 24px; margin: 0; letter-spacing: -0.01em; }
-a { color: var(--accent); }
-header a { font-size: 14px; }
-.sub { color: var(--muted); margin: 4px 0 24px; font-size: 15px; }
-form { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
-label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
-textarea, select, input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; width: 100%; }
-textarea { resize: vertical; min-height: 64px; }
-.row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
-@media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
-button { font: inherit; font-weight: 600; background: var(--accent); color: var(--on-accent); border: 0; border-radius: 8px; padding: 10px 20px; cursor: pointer; }
-button:disabled { opacity: .6; cursor: wait; }
-button:focus-visible, a:focus-visible, textarea:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.examples { display: flex; flex-wrap: wrap; gap: 8px; }
-.examples button { background: transparent; color: var(--accent); border: 1px solid var(--line); font-weight: 400; font-size: 14px; padding: 4px 10px; border-radius: 999px; }
-#out { margin-top: 24px; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-.badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
-.answered { color: var(--ok); background: var(--ok-bg); }
-.refused { color: var(--warn); background: var(--warn-bg); }
-.error { color: var(--bad); background: var(--bad-bg); }
-.answer { font-size: 17px; margin: 10px 0 0; }
-.meta { color: var(--muted); font-size: 13px; margin-top: 8px; }
-h2 { font-size: 15px; margin: 0 0 8px; }
-.claim { display: grid; grid-template-columns: 20px 1fr; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
-.claim:first-of-type { border-top: 0; }
-.tick { font-weight: 700; }
-.tick.ok { color: var(--ok); } .tick.no { color: var(--bad); }
-blockquote { margin: 4px 0 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); font-size: 14px; white-space: pre-wrap; }
-details { border-top: 1px solid var(--line); padding: 8px 0; }
-details:first-of-type { border-top: 0; }
-summary { cursor: pointer; font-size: 14px; }
-.ptext { white-space: pre-wrap; font-size: 13px; color: var(--muted); max-height: 320px; overflow: auto; margin-top: 8px; }
-mark { background: var(--mark); color: inherit; }
-.spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; vertical-align: -2px; margin-right: 8px; }
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+.intro { padding: 40px 0 32px; }
+.intro .lede { margin: 16px 0 0; }
+form { display: grid; gap: 16px; }
+.row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 16px; align-items: end; }
+@media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.examples span { font-size: 14px; color: var(--color-slate); margin-right: 4px; }
+.examples button { font: 500 14px var(--font-sans); color: var(--color-steel); background: rgba(87, 210, 238, .1); border: 1px solid rgba(87, 210, 222, .4);
+  border-radius: var(--radius); padding: 7px 12px; cursor: pointer; text-align: left; transition: border-color .15s; }
+.examples button:hover { border-color: var(--color-teal); }
+#out { margin: 32px 0 80px; }
+.answer { font-weight: 600; font-size: 22px; line-height: 1.35; letter-spacing: -0.016em; margin: 16px 0 0; }
+.claim { animation: fade-up .6s cubic-bezier(.2,.7,.1,1) both; animation-delay: calc(var(--i, 0) * 120ms + 200ms); display: grid; grid-template-columns: 24px 1fr; gap: 12px; padding: 16px 0; border-top: 1px solid var(--color-mist); }
+.claim:first-of-type { border-top: 0; padding-top: 0; }
+.tick { font-weight: 600; }
+.tick.ok { color: var(--color-ink); } .tick.no { color: var(--color-error); }
+.passage { border-top: 1px solid var(--color-mist); padding: 14px 0; }
+.passage:first-of-type { border-top: 0; padding-top: 0; }
+.passage summary { font-size: 14px; }
+.ptext { white-space: pre-wrap; font: 400 15px/1.5 var(--font-sans); color: var(--color-steel);
+  max-height: 360px; overflow: auto; margin-top: 12px; padding: 16px; background: var(--color-warm); border: 1px solid var(--color-border); border-radius: var(--radius-cards); }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>Signal Desk</h1>
-    <a href="/grade">Grading page →</a>
+<section class="band"><div class="wrap narrow">
+  <header class="topbar">
+    <a class="wordmark" href="/">Signal Desk</a>
+    <nav class="pill-nav" aria-label="Pages">
+      <a href="/ask" aria-current="page">Ask</a><a href="/grade">Grade</a><a href="/label">Label</a>
+    </nav>
   </header>
-  <p class="sub">Ask a question about the SEC filings in the index. Every claim must quote a filing word for word, or it is dropped.</p>
 
-  <form id="f">
-    <label>Question
+  <section class="intro">
+    <p class="overline">Ask the filings</p>
+    <h1 class="h-lg">What do you want to know?</h1>
+    <p class="lede">Ask about the SEC filings in the index. Every claim must quote a filing word for word, or it is dropped.</p>
+  </section>
+
+  <form id="f" class="card fade-up" style="--i:3; margin-bottom:0">
+    <label class="field">Question
       <textarea id="q" maxlength="500" required placeholder="What were Apple's total net sales for fiscal 2026?"></textarea>
     </label>
     <div class="row">
-      <label>Company
+      <label class="field">Company
         <select id="t"><option value="">All companies</option></select>
       </label>
-      <label>Filings published on or before
+      <label class="field">Filings published on or before
         <input id="d" type="date">
       </label>
-      <button id="go" type="submit">Ask</button>
+      <button id="go" class="btn fill" type="submit">Ask</button>
     </div>
     <div class="examples" aria-label="Example questions">
-      <!-- Held-out questions with the date they were scored at, so their answers come from the cache. -->
+      <span>Try</span>
+      <!-- Eval questions with the date they were scored at, so their answers come from the cache.
+           Picked because they work; the measured scores are on the landing page. -->
+      <button type="button" data-t="DAL" data-d="2026-11-09">How did Delta's premium revenue change?</button>
       <button type="button" data-t="AAPL" data-d="2026-11-09">What were Apple's total net sales for fiscal 2026?</button>
-      <button type="button" data-t="DAL" data-d="2026-11-09">What does Delta say about its loyalty program or American Express remuneration?</button>
       <button type="button" data-t="AAPL" data-d="2026-11-09">What will Apple's share price be at the end of next year?</button>
     </div>
   </form>
+</div></section>
 
+<div class="wrap narrow">
   <div id="out" aria-live="polite"></div>
-</main>
+</div>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 fetch("/api/companies").then((r) => r.json()).then((ts) => {
+  if (ts.length) $("t").options[0].textContent = `All ${ts.length} companies`;
   for (const t of ts) $("t").insertAdjacentHTML("beforeend", `<option>${esc(t)}</option>`);
 }).catch(() => {});
 
@@ -110,26 +94,25 @@ function highlight(text, quotes) {
 }
 
 function render(a) {
-  const refused = a.status !== "answered";
-  const label = { answered: "Answered", refused_by_model: "Not in the filings", refused_unverified: "Quotes failed verification", no_passages: "No matching filings" }[a.status] || a.status;
+  const label = { answered: "Answered", refused_by_model: "Not in the filings", refused_unverified: "No verified quote", no_passages: "No matching filings" }[a.status] || a.status;
   const byPid = Object.fromEntries(a.passages.map((p) => [p.id, p]));
-  const claims = a.claims.map((c) => {
+  const claims = a.claims.map((c, i) => {
     const p = byPid[c.passage_id];
     const src = p ? `${esc(p.ticker)} ${esc(p.form)} · ${esc(p.section)} · ${p.published_at.slice(0, 10)}` : esc(c.passage_id);
-    return `<div class="claim"><span class="tick ${c.ok ? "ok" : "no"}" aria-label="${c.ok ? "verified" : "not verified"}">${c.ok ? "✓" : "✗"}</span>
+    return `<div class="claim" style="--i:${i}"><span class="tick ${c.ok ? "ok" : "no"}" aria-label="${c.ok ? "verified" : "not verified"}">${c.ok ? "✓" : "✗"}</span>
       <div>${esc(c.text)}<blockquote>“${esc(c.quote)}”</blockquote>
       <div class="meta">${esc(c.passage_id)} · ${src} · ${c.ok ? "quote found in filing" : "quote not found: dropped"}</div></div></div>`;
   }).join("");
   const quotes = a.claims.filter((c) => c.ok).map((c) => c.quote);
-  const passages = a.passages.map((p) => `<details><summary>${esc(p.id)} · ${esc(p.ticker)} ${esc(p.form)} · ${esc(p.section)} · published ${p.published_at.slice(0, 10)}</summary>
+  const passages = a.passages.map((p) => `<details class="passage"><summary>${esc(p.id)} · ${esc(p.ticker)} ${esc(p.form)} · ${esc(p.section)} · published ${p.published_at.slice(0, 10)}</summary>
       <div class="meta"><a href="${esc(p.source_url)}" target="_blank" rel="noopener">Open on SEC EDGAR</a> · ${esc(p.accession_no)}</div>
       <div class="ptext">${highlight(p.text, quotes)}</div></details>`).join("");
   $("out").innerHTML = `
-    <div class="card"><span class="badge ${refused ? "refused" : "answered"}">${label}</span>
+    <div class="card fade-up s-${a.status === "answered" ? "ok" : "warn"}"><span class="badge ${a.status === "answered" ? "ok" : "warn"}">${label}</span>
       <p class="answer">${esc(a.answer)}</p>
       <div class="meta">${(a.latency_ms / 1000).toFixed(1)} s${a.cached ? " · cached answer" : ""}</div></div>
-    ${claims ? `<div class="card"><h2>Claims and their quotes</h2>${claims}</div>` : ""}
-    ${passages ? `<div class="card"><h2>Passages the model saw</h2>${passages}</div>` : ""}`;
+    ${claims ? `<div class="card fade-up" style="--i:1"><h2>Claims and their quotes</h2>${claims}</div>` : ""}
+    ${passages ? `<div class="card fade-up" style="--i:2"><h2>Passages the model saw</h2>${passages}</div>` : ""}`;
 }
 
 $("f").addEventListener("submit", async (e) => {
@@ -137,17 +120,17 @@ $("f").addEventListener("submit", async (e) => {
   const body = { question: $("q").value, tickers: $("t").value ? [$("t").value] : [], as_of: $("d").value };
   $("go").disabled = true;
   const t0 = Date.now();
-  const tick = () => { $("out").innerHTML = `<div class="card"><span class="spinner"></span>Searching filings and asking the local model… ${Math.round((Date.now() - t0) / 1000)} s <div class="meta">A 7B model on a laptop can take a minute.</div></div>`; };
-  tick(); const timer = setInterval(tick, 1000);
+  const tick = () => { $("out").innerHTML = `<div class="card s-warn"><span class="spinner"></span>Searching filings and asking the local model… ${Math.round((Date.now() - t0) / 1000)} s <div class="meta">A 7B model on a laptop can take a minute.</div></div>`; };
+  tick(); $("out").scrollIntoView({ block: "nearest" }); const timer = setInterval(tick, 1000);
   try {
     const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const a = await r.json();
     clearInterval(timer);
     if (!r.ok) throw new Error(a.error || r.statusText);
-    render(a);
+    render(a); $("out").scrollIntoView();
   } catch (err) {
     clearInterval(timer);
-    $("out").innerHTML = `<div class="card"><span class="badge error">Error</span><p>${esc(err.message)}</p></div>`;
+    $("out").innerHTML = `<div class="card fade-up s-bad"><span class="badge bad">Error</span><p>${esc(err.message)}</p></div>`;
   } finally { $("go").disabled = false; }
 });
 </script>
