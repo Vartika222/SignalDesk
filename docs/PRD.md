@@ -9,7 +9,7 @@
 | Stage | Build | Done when |
 |---|---|---|
 | **1. Catch filings** (built; delay not yet measured in earnings season) | Go watcher, Postgres queue, retries, daily double-check | Killing it mid-run loses nothing and stores nothing twice |
-| **2. Read them** | Model label and quote check; doubtful ones become "Not sure" | Every label shown has a real quote and an SEC link |
+| **2. Read them** (built; accuracy test running) | Clear-wording rules plus the model label; doubtful ones become "Not sure" | Every label shown has a real quote and an SEC link |
 | **3. Show them** | React board, company page, replay mode | A stranger understands it in 10 seconds |
 | **4. Prove and ship** | Replay the busiest earnings day; public replay demo from saved results; video; diagram | Measured speed and accuracy in the README; one link to try |
 | **5. Alert people** (if time allows) | Login, watchlist, browser and email alerts | Only followers are alerted, once per update |
@@ -18,10 +18,20 @@
 acceptance time, the only timestamp it gives. Label under 5 min for 95%. "Raised" and "lowered" at least 90%
 correct. No lost filings.
 
-**Accuracy test.** The held-out labels are used up. The new test set is 2026 releases, which nothing here
-was tuned on: about 100 the model calls "raised" and 100 it calls "lowered". Two AI readers label them
-separately and the owner settles disagreements, plus a spot check of some they agree on. Agreement between
-AI readers is not proof, and the write-up says so.
+**What an alert says.** "Raised" or "lowered" only when two things agree: plain rules find the release
+saying so in clear words or numbers with nothing saying the opposite, and the local model gives the same label.
+The quote shown is the sentence the rules found. Everything else is "not sure" (`clarity.py`, frozen as live-v1).
+
+**Accuracy test, fixed on 24 Dec 2026 before any result was read** (`alert_test.py`):
+- **Main set:** 2026 releases from today's S&P 500, which the rules and the prompt were not built on. Up to 100
+  "raised" alerts at random and every "lowered" alert.
+- **Extra "lowered" set:** 2026 alone will have too few, so up to 75 more come from 2019-2025 releases never used
+  before. They are different releases from the same years the rules were built on, so they are reported separately.
+- 40 "not sure" releases are mixed in, so the readers cannot assume every release changed its forecast.
+- Two AI readers label each release separately without seeing the alert. The owner settles disagreements and checks
+  a random 10 they agree on. Readers see the start of the release and its forecast wording, not the whole release.
+- **Pass:** at least 90% of "raised" and of "lowered" alerts correct in the main set, with n and a 95% interval.
+  Agreement between AI readers is not proof, and the write-up says so. The rules do not change after this.
 
 **Not building:** Kafka, Kubernetes, trading agents, buy/sell advice, a mobile app, more chatbot features.
 
@@ -284,6 +294,7 @@ What real data changed, in order. Each entry names the evidence.
 | 24 Dec 2026 | **Label speed is enough for the busiest day.** Replaying the arrival times of 313 past days with 20+ releases against measured model times (median 13 s, 95th percentile 23 s), the worst day's 95th-percentile wait is under 1 min, and about 3 min if the model were twice as slow | `llm_calls`, `documents`; one label at a time, download not included | No keyword rules needed for speed |
 | 24 Dec 2026 | A simple wording rule ("raises … guidance") got 7 of 9 right and found 7 of 16 raises on the dev labels; the model got 14 of 16 right and found 14 | Dev labels only, small n | Dropped "fast rules first" from the plan; find another way to decide "Not sure" |
 | 24 Dec 2026 | The SEC's feed of new 8-Ks holds only the newest ~500, about two quiet days | Paging it | After downtime the watcher checks each company's own list too |
+| 24 Dec 2026 | **The "not sure" rule on development releases (2019-2025):** it publishes 248 of 501 model "raised" labels and 24 of 105 "lowered". Reading them, nearly all published ones looked right, while many of the "lowered" ones held back were not cuts (spending, debt, narrowed ranges, falls against last year) | One AI read-through while building the rule, not a measurement | Accuracy comes only from the test above. About half the raises and most cuts will say "not sure" |
 
 ## Open questions
 

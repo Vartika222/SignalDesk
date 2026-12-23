@@ -135,12 +135,16 @@ uv run jupytext --to ipynb --execute --output reports/05_guidance_event_study.ip
 
 ```bash
 make watch                  # follow the SEC's feed; store new S&P 500 earnings releases (safe to kill)
+make watch-labels           # beside it: label each one raised, lowered or not sure, with the quote
 make watch-report           # seconds behind the SEC, and what the queue holds
 ```
 
 The feed only goes back a day or two, so after downtime the watcher also asks the SEC for each company's own
 list. `TestWatcherSurvivesBeingKilled` force-kills it repeatedly against a fake SEC and checks that every
 filing is stored exactly once.
+
+An alert says "raised" or "lowered" only when plain rules find the release saying so in clear words or numbers
+**and** the local model agrees. Otherwise it says "not sure" (`clarity.py`). Its accuracy test is not finished.
 
 ## Data and terms
 
