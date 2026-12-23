@@ -2,12 +2,12 @@
 
 Cited, point-in-time signals from SEC filings, with honest evaluation.
 
-> From **N** filings I extracted **M** signals and proposed **K** rules; **J** survived correction
-> for multiple testing. *(Filled in at Phase 5.)*
+Now being built into **Signal Desk Live**: when an S&P 500 company files its earnings, catch the filing
+within a minute, then say whether it raised or lowered its forecast, with the exact quote.
 
 Research only. Not investment advice.
 
-**Status:** Phase 3 built: guidance labels from earnings releases and a first event study, which found **no drift after raised guidance**. Phase 2 (cited answers) scores faithfulness 0.88 and correctness 0.67, hand-graded on held-out, both below target. Plan, gates and findings log: [docs/PRD.md](docs/PRD.md).
+**Status:** the live watcher is built and survives being killed mid-run; its delay is not yet measured in earnings season. Phase 3 built: guidance labels from earnings releases and a first event study, which found **no drift after raised guidance**. Phase 2 (cited answers) scores faithfulness 0.88 and correctness 0.67, hand-graded on held-out, both below target. Plan, gates and findings log: [docs/PRD.md](docs/PRD.md).
 
 ![Asking a question: the answer, its verified quote, and the filing passage it came from](docs/img/ask-demo.gif)
 
@@ -130,6 +130,17 @@ make prices                 # daily prices from Tiingo (TIINGO_API_KEY in .env; 
 uv run signaldesk guidance --share 0.15  # label the study sample with the local model (~10 hours; resumes)
 uv run jupytext --to ipynb --execute --output reports/05_guidance_event_study.ipynb notebooks/05_guidance_event_study.py
 ```
+
+### Signal Desk Live: the watcher
+
+```bash
+make watch                  # follow the SEC's feed; store new S&P 500 earnings releases (safe to kill)
+make watch-report           # seconds behind the SEC, and what the queue holds
+```
+
+The feed only goes back a day or two, so after downtime the watcher also asks the SEC for each company's own
+list. `TestWatcherSurvivesBeingKilled` force-kills it repeatedly against a fake SEC and checks that every
+filing is stored exactly once.
 
 ## Data and terms
 

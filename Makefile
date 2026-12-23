@@ -2,7 +2,7 @@ SHELL := /bin/bash
 -include .env
 export
 
-.PHONY: up down migrate ingest-dev ingest-dry index test test-fast test-go lint notebooks worker api grades
+.PHONY: up down migrate ingest-dev ingest-dry index watch watch-report test test-fast test-go lint notebooks worker api grades
 
 up:              ## start Postgres + pgvector and apply migrations
 	docker compose up -d --wait
@@ -14,7 +14,7 @@ down:
 migrate:
 	uv run signaldesk db migrate
 
-bin/ingest: ingest/go.mod ingest/cmd/ingest/main.go ingest/internal/edgar/*.go ingest/internal/store/*.go
+bin/ingest: ingest/go.mod $(wildcard ingest/cmd/ingest/*.go) ingest/internal/edgar/*.go ingest/internal/store/*.go
 	cd ingest && go build -o ../bin/ingest ./cmd/ingest
 
 ingest-dry: bin/ingest   ## list what the dev slice would fetch (needs SEC_USER_AGENT)
@@ -33,6 +33,12 @@ ingest-universe: bin/ingest
 
 prices:          ## daily prices from Tiingo's free tier: ~10 h, 500 companies a month; run again next month
 	uv run signaldesk prices
+
+watch: bin/ingest ## store new S&P 500 earnings releases as the SEC publishes them (Ctrl-C to stop; safe to kill)
+	./bin/ingest -watch -tickers-file eval/universe/sp500_current.tickers
+
+watch-report:    ## how far behind the SEC the feed runs, and what the queue holds
+	docker compose exec -T db psql -U signaldesk -c "$$(cat db/watch_report.sql)"
 
 bin/api: ingest/go.mod $(wildcard ingest/cmd/api/*.go ingest/cmd/api/web/*)
 	cd ingest && go build -o ../bin/api ./cmd/api
