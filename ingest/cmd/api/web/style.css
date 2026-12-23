@@ -1,0 +1,124 @@
+/* Signal Desk: one stylesheet for every page. Tokens from the design reference (variables-2.css):
+   white canvas, borders not shadows, one aqua action colour, highlighter yellow on verified quotes.
+   Roobert is licensed, so Plus Jakarta Sans stands in, as the reference suggests. */
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap");
+
+:root {
+  --color-ink: #000000; --color-paper: #ffffff; --color-charcoal: #1e1e1e; --color-graphite: #111213;
+  --color-steel: #333333; --color-slate: #565656; --color-ash: #666666; --color-fog: #888889;
+  --color-border: #e8e8e8; --color-border-soft: #bebebe;
+  --color-aqua: #57d2ee; --color-teal: #45bfdb; --color-cyan-mist: #bcedf8; --color-cyan: #6dd9f2;
+  --color-link: #0299e0; --color-highlight: #f2e6b3; --color-warm: #f6f5ee;
+  --color-error: #b3261e; --color-error-soft: #f9dedc; /* functional only: a dropped claim, a failed request */
+  /* short aliases the page styles use */
+  --color-char: var(--color-graphite); --color-mist: var(--color-border); --color-pewter: var(--color-slate);
+  --font-sans: "Roobert", "Plus Jakarta Sans", "DM Sans", sans-serif;
+  --radius: 10px; --radius-small: 4px; --radius-cards: 10px; --radius-buttons: 10px; --radius-badges: 10px;
+  --page-max-width: 1200px; --section-gap: 80px;
+  --ease: cubic-bezier(.2, .7, .1, 1);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font: 400 16px/1.4 var(--font-sans); }
+a { color: var(--color-link); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; border-radius: var(--radius-small); }
+code { font-size: 0.9em; background: var(--color-warm); border: 1px solid var(--color-border); padding: 1px 5px; border-radius: var(--radius-small); }
+
+/* ---------- Layout ---------- */
+.wrap { max-width: var(--page-max-width); margin: 0 auto; padding: 0 24px; }
+.narrow { max-width: 880px; }
+.section { padding: var(--section-gap) 0; }
+
+/* ---------- Top bar: wordmark left, tab links, aqua action right ---------- */
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 20px; padding-bottom: 20px; }
+.wordmark { font-weight: 700; font-size: 20px; letter-spacing: -0.03em; color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
+.wordmark::before { content: ""; width: 14px; height: 14px; border-radius: 4px; background: var(--color-aqua); }
+.nav-right { display: flex; align-items: center; gap: 20px; }
+.pill-nav { display: flex; gap: 4px; }
+.pill-nav a { color: var(--color-slate); text-decoration: none; font-size: 15px; padding: 8px 12px; border-bottom: 2px solid transparent; }
+.pill-nav a:hover { color: var(--color-ink); }
+.pill-nav a[aria-current="page"] { color: var(--color-ink); font-weight: 600; border-bottom-color: var(--color-ink); }
+
+/* ---------- Type: bold, tightly tracked display voice ---------- */
+.overline { font-size: 14px; font-weight: 600; color: var(--color-slate); margin: 0 0 12px; }
+.h-display { font-weight: 700; font-size: clamp(44px, 7vw, 84px); line-height: 1; letter-spacing: -0.05em; margin: 0; }
+.h-lg { font-weight: 700; font-size: clamp(32px, 4.2vw, 48px); line-height: 1.08; letter-spacing: -0.045em; margin: 0; }
+.h-md { font-weight: 700; font-size: clamp(28px, 3vw, 40px); line-height: 1.11; letter-spacing: -0.042em; margin: 0; }
+.h-sm { font-weight: 600; font-size: 22px; line-height: 1.25; letter-spacing: -0.016em; margin: 0; }
+.lede { font-size: 18px; line-height: 1.4; color: var(--color-slate); max-width: 600px; }
+.muted { color: var(--color-slate); }
+/* Highlighter stroke, flat, swept in when its parent gets .in (or straight away with .on) */
+.hl-pen { background: linear-gradient(var(--color-highlight), var(--color-highlight)) no-repeat 0 85% / 0 70%; transition: background-size 1s .3s var(--ease); }
+.in .hl-pen, .hl-pen.on { background-size: 100% 70%; }
+
+/* ---------- Buttons ---------- */
+.btn { display: inline-flex; align-items: center; gap: 8px; font: 500 15px var(--font-sans); color: var(--color-charcoal);
+  background: transparent; border: 1px solid var(--color-charcoal); border-radius: var(--radius); padding: 10px 16px; text-decoration: none; cursor: pointer;
+  transition: background-color .15s; }
+.btn:hover { background: rgba(30, 30, 30, .05); }
+.btn::after { content: "→"; transition: transform .2s; }
+.btn:hover::after { transform: translateX(3px); }
+.btn.fill { background: var(--color-aqua); border-color: var(--color-aqua); color: var(--color-graphite); }
+.btn.fill:hover { background: var(--color-teal); border-color: var(--color-teal); }
+.btn.bare { border: 0; padding: 0; color: var(--color-link); background: none; }
+.btn.noarrow::after { content: none; }
+.btn:disabled { opacity: .55; cursor: wait; }
+
+/* ---------- Badges / tags ---------- */
+.badge { display: inline-block; font-size: 13px; font-weight: 500; padding: 3px 10px; border-radius: var(--radius-badges);
+  background: var(--color-warm); color: var(--color-steel); border: 1px solid var(--color-border); }
+.badge.ok { background: var(--color-cyan-mist); border-color: var(--color-cyan); }
+.badge.warn { background: var(--color-highlight); border-color: #e2d08a; }
+.badge.bad { background: var(--color-error-soft); border-color: #efb8b3; color: var(--color-error); }
+.badge.dark { background: var(--color-graphite); border-color: var(--color-graphite); color: var(--color-paper); }
+
+/* ---------- Cards: white, hairline border, no shadow ---------- */
+.card { background: var(--color-paper); color: var(--color-ink); border: 1px solid var(--color-border-soft); border-radius: var(--radius-cards);
+  padding: 24px; margin-bottom: 16px; transition: border-color .2s; }
+.card.mist { background: var(--color-warm); border-color: var(--color-border); }
+.card h2 { font-weight: 600; font-size: 14px; color: var(--color-slate); margin: 0 0 14px; }
+.card.s-ok { border-color: var(--color-cyan); }
+.card.s-warn { border-color: #e2d08a; }
+.card.s-bad { border-color: #efb8b3; }
+
+/* ---------- Forms ---------- */
+label.field { display: grid; gap: 6px; font-size: 14px; font-weight: 500; color: var(--color-steel); }
+textarea, select, input { font: inherit; font-size: 16px; color: var(--color-ink); background: var(--color-paper);
+  border: 1px solid var(--color-border-soft); border-radius: var(--radius); padding: 11px 14px; width: 100%; }
+textarea:hover, select:hover, input:hover { border-color: var(--color-fog); }
+textarea:focus, select:focus, input:focus { outline: none; border-color: var(--color-aqua); box-shadow: 0 0 0 3px var(--color-cyan-mist); }
+textarea { resize: vertical; min-height: 88px; font-size: 18px; line-height: 1.45; }
+
+/* ---------- Misc shared ---------- */
+blockquote { margin: 8px 0 0; padding-left: 12px; border-left: 2px solid var(--color-border-soft); color: var(--color-steel);
+  font: 400 15px/1.45 var(--font-sans); white-space: pre-wrap; overflow-wrap: anywhere; }
+mark { background: var(--color-highlight); color: inherit; padding: 0 1px; }
+details > summary { cursor: pointer; }
+.meta { font-size: 13px; color: var(--color-ash); margin-top: 8px; }
+.spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--color-border); border-top-color: var(--color-teal);
+  border-radius: 50%; animation: spin 1s linear infinite; vertical-align: -2px; margin-right: 10px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+footer.site { border-top: 1px solid var(--color-border); padding: 32px 0 48px; font-size: 14px; color: var(--color-ash);
+  display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+footer.site a { color: inherit; }
+
+/* ---------- Header band on the ask and grading pages: teal wash ---------- */
+.band { background: var(--color-teal); color: var(--color-ink); padding-bottom: 48px; }
+.band .overline, .band .lede, .band .muted { color: var(--color-graphite); }
+.band .pill-nav a { color: var(--color-graphite); }
+.band .pill-nav a[aria-current="page"] { border-bottom-color: var(--color-graphite); }
+.band .wordmark::before { background: var(--color-paper); }
+.band code { background: rgba(255, 255, 255, .5); border-color: transparent; }
+.band .intro > * { animation: fade-up .8s var(--ease) both; }
+.band .intro > *:nth-child(2) { animation-delay: .08s; } .band .intro > *:nth-child(3) { animation-delay: .16s; }
+
+/* ---------- Motion ---------- */
+@keyframes fade-up { from { opacity: 0; transform: translateY(16px); } }
+.fade-up { animation: fade-up .7s var(--ease) both; animation-delay: calc(var(--i, 0) * 90ms); }
+@media (prefers-reduced-motion: reduce) {
+  .fade-up, .band .intro > *, .spinner { animation: none; }
+  .card, .btn, .btn::after, .hl-pen { transition: none; }
+  .hl-pen { background-size: 100% 70%; }
+}

@@ -3,64 +3,57 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Grade Answers</title>
+<title>Grade · Signal Desk</title>
+<link rel="stylesheet" href="/style.css">
 <style>
-:root {
-  --bg: #f7f7f5; --card: #fff; --text: #1c1c1a; --muted: #6b6b66; --line: #e3e3de;
-  --accent: #2f5bd3; --on-accent: #fff; --ok: #1f7a3f; --ok-bg: #e7f4ec; --warn: #9a5b00; --warn-bg: #fdf1dc; --bad: #b42318; --bad-bg: #fde8e6;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #131312; --card: #1d1d1b; --text: #ecece8; --muted: #9a9a94; --line: #33332f;
-    --accent: #7b9cff; --on-accent: #0d1530; --ok: #6fd28f; --ok-bg: #1b3324; --warn: #f0b45a; --warn-bg: #3a2c14; --bad: #ff8a80; --bad-bg: #3d1d1a; }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 900px; margin: 0 auto; padding: 32px 16px 64px; }
-header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-h1 { font-size: 24px; margin: 0; }
-a { color: var(--accent); }
-.sub { color: var(--muted); font-size: 15px; margin: 4px 0 16px; }
-.how { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; font-size: 14px; margin-bottom: 16px; }
-.how p { margin: 4px 0; }
-.bar { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 10px 0; border-bottom: 1px solid var(--line); margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; font-size: 14px; }
-.progress { flex: 1 1 160px; height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; }
-.progress div { height: 100%; background: var(--accent); width: 0; transition: width .2s; }
-.bar select { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-.card.done { opacity: .75; }
-.top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
-.badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
-.answered { color: var(--ok); background: var(--ok-bg); }
-.refused { color: var(--warn); background: var(--warn-bg); }
-.flag { color: var(--bad); background: var(--bad-bg); }
-.q { font-weight: 600; font-size: 17px; margin: 8px 0; }
-.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-@media (max-width: 640px) { .cols { grid-template-columns: 1fr; } }
-h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 8px 0 4px; }
-.text { white-space: pre-wrap; font-size: 14px; overflow-wrap: anywhere; }
-blockquote { margin: 4px 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); font-size: 13px; white-space: pre-wrap; max-height: 220px; overflow: auto; overflow-wrap: anywhere; }
-details { font-size: 13px; color: var(--muted); margin-top: 10px; }
-summary { cursor: pointer; }
-.grades { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-@media (max-width: 640px) { .grades { grid-template-columns: 1fr; } }
+.intro { padding: 40px 0 32px; }
+.how { font-size: 14px; }
+.how p { margin: 6px 0; }
+.bar { position: sticky; top: 0; z-index: 1; background: var(--color-paper); padding: 14px 0; border-bottom: 1px solid var(--color-mist); margin-bottom: 24px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; font-size: 14px; }
+.progress { flex: 1 1 160px; height: 4px; background: var(--color-mist); border-radius: var(--radius-badges); overflow: hidden; }
+.progress div { height: 100%; background: var(--color-graphite); width: 0; transition: width .2s; }
+.bar select { width: auto; padding: 6px 10px; font-size: 14px; }
+.card.done { opacity: .6; }
+.top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--color-pewter); }
+.q { font-weight: 600; font-size: 22px; line-height: 1.25; letter-spacing: -0.016em; margin: 14px 0 16px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+@media (max-width: 680px) { .cols { grid-template-columns: 1fr; } }
+h3 { font-size: 13px; font-weight: 600; color: var(--color-slate); margin: 12px 0 6px; }
+.text { white-space: pre-wrap; font-size: 15px; overflow-wrap: anywhere; }
+.cols blockquote { font-size: 14px; max-height: 220px; overflow: auto; }
+details { font-size: 13px; color: var(--color-pewter); margin-top: 16px; }
+.grades { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--color-mist); }
+@media (max-width: 680px) { .grades { grid-template-columns: 1fr; } }
 fieldset { border: 0; padding: 0; margin: 0; }
-legend { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+legend { font-size: 14px; font-weight: 500; margin-bottom: 8px; }
 .opts { display: flex; gap: 6px; flex-wrap: wrap; }
-.opts button { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
-.opts button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
-button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.saved { font-size: 12px; color: var(--muted); min-height: 18px; margin-top: 4px; }
+.opts button { font: 400 14px var(--font-sans); color: var(--color-ink); background: var(--color-paper); border: 1px solid var(--color-border-soft); border-radius: var(--radius-buttons); padding: 7px 18px; cursor: pointer; }
+.opts button:hover { border-color: var(--color-ink); }
+.opts button[aria-pressed="true"] { background: var(--color-char); color: var(--color-paper); border-color: var(--color-char); font-weight: 500; }
+.saved { font-size: 12px; color: var(--color-pewter); min-height: 18px; margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) { .progress div { transition: none; } }
 </style>
 </head>
 <body>
-<main>
-  <header><h1>Grade held-out answers</h1><a href="/">← Ask page</a></header>
-  <p class="sub">Each click saves straight to <code>reports/03_answers_for_grading.csv</code>.</p>
-  <div class="how">
+<section class="band"><div class="wrap narrow">
+  <header class="topbar">
+    <a class="wordmark" href="/">Signal Desk</a>
+    <nav class="pill-nav" aria-label="Pages">
+      <a href="/ask">Ask</a><a href="/grade" aria-current="page">Grade</a><a href="/label">Label</a>
+    </nav>
+  </header>
+  <section class="intro">
+    <p class="overline">Held-out answers</p>
+    <h1 class="h-lg">Grade the answers</h1>
+    <p class="muted" style="margin:16px 0 0">Each click saves straight to <code>reports/03_answers_for_grading.csv</code>.</p>
+  </section>
+  <div class="how card fade-up" style="--i:3; margin-bottom:0">
     <p><b>Faithful:</b> is everything the answer says backed by its own quotes? Judge only against the quotes, not your own knowledge. Choose N/A when the answer makes no claims (a refusal).</p>
     <p><b>Correct:</b> does the answer match the reference answer or gold quotes? For a question the filings can't answer, a refusal counts as correct.</p>
     <p>A draft from Claude is hidden under each answer. Make your own call first. Rows marked “check first” are ones the draft wasn't sure about.</p>
   </div>
+</div></section>
+<main class="wrap narrow">
   <div class="bar">
     <span id="count">Loading…</span>
     <div class="progress" aria-hidden="true"><div id="pbar"></div></div>
@@ -91,15 +84,15 @@ function opts(r, col, choices) {
   return choices.map(([v, label]) => `<button type="button" data-id="${esc(r.id)}" data-col="${col}" data-v="${v}" aria-pressed="${cur === v}">${label}</button>`).join("");
 }
 
-function card(r) {
+function card(r, i) {
   const refused = r.status !== "answered";
   const quotes = (r.quotes || "").split(" || ").filter(Boolean);
   const gold = (r.gold_quotes || []).map((q) => `<blockquote>${esc(q)}</blockquote>`).join("");
-  return `<article class="card ${graded(r) ? "done" : ""}" id="c-${esc(r.id)}">
+  return `<article class="card fade-up s-${r.check_first === "yes" ? "warn" : r.status === "answered" ? "ok" : "bad"} ${graded(r) ? "done" : ""}" style="--i:${Math.min(i, 6)}" id="c-${esc(r.id)}">
     <div class="top"><b>${esc(r.id)}</b>${r.ticker ? ` · ${esc(r.ticker)}` : ""}
-      <span class="badge ${refused ? "refused" : "answered"}">${esc(r.status)}</span>
-      ${r.answerable === "False" ? `<span class="badge refused">can't-answer question</span>` : ""}
-      ${r.check_first === "yes" ? `<span class="badge flag">check first</span>` : ""}
+      <span class="badge ${refused ? "warn" : "ok"}">${esc(r.status)}</span>
+      ${r.answerable === "False" ? `<span class="badge dark">can't-answer question</span>` : ""}
+      ${r.check_first === "yes" ? `<span class="badge bad">check first</span>` : ""}
       · ${esc(r.n_verified)}/${esc(r.n_claims)} quotes verified</div>
     <div class="q">${esc(r.question || "(question text not found)")}</div>
     <div class="cols">

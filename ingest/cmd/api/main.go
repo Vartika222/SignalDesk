@@ -97,10 +97,13 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request) {
 	io.Copy(w, resp.Body)
 }
 
+// companies lists only tickers with searchable passages: the study universe has hundreds more whose
+// releases are downloaded but not indexed, and asking about those finds nothing.
 func (s *server) companies(w http.ResponseWriter, r *http.Request) {
 	tickers := []string{}
 	if s.db != nil {
-		rows, err := s.db.Query(r.Context(), "SELECT ticker FROM companies ORDER BY ticker")
+		rows, err := s.db.Query(r.Context(), `SELECT ticker FROM companies co
+			WHERE EXISTS (SELECT 1 FROM chunks c WHERE c.company_id = co.id) ORDER BY ticker`)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
@@ -177,7 +180,9 @@ func (s *server) routes() http.Handler {
 		return func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, web, name) }
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", page("ask.html"))
+	mux.HandleFunc("GET /{$}", page("index.html"))
+	mux.HandleFunc("GET /ask", page("ask.html"))
+	mux.HandleFunc("GET /style.css", page("style.css"))
 	mux.HandleFunc("GET /grade", page("grade.html"))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]bool{"ok": true}) })
 	mux.HandleFunc("POST /api/ask", s.ask)
@@ -215,6 +220,6 @@ func main() {
 			log.Fatalf("db: %v", err)
 		}
 	}
-	log.Printf("Signal Desk on http://%s  (grading: http://%s/grade, labels: http://%s/label)", *addr, *addr, *addr)
+	log.Printf("Signal Desk on http://%s  (ask: http://%s/ask, grading: http://%s/grade, labels: http://%s/label)", *addr, *addr, *addr, *addr)
 	log.Fatal(http.ListenAndServe(*addr, s.routes()))
 }
