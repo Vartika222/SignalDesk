@@ -7,7 +7,7 @@ Reply in chat, for example "agree with all" or "a-081 raised, rest fine".
 - **mixed**: some up, some down
 - **neither**: no change to the company's own forecast of its results
 
-## 1. Settle these 7
+## 1. Settle these 7 (done 24 Dec 2026: all suggested answers accepted)
 
 The readers disagreed or couldn't tell. The facts come from the company's own release and the one before it.
 
