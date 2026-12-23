@@ -1,4 +1,37 @@
-# Signal Desk — PRD v1.1
+# Signal Desk — PRD v2
+
+> **New direction, 24 Dec 2026: Signal Desk Live.** When an S&P 500 company files its earnings, followers
+> get an alert within a minute, then a label backed by an exact quote. This replaces Phases 4–6 below
+> (sandbox, skeptic, agents, fine-tuning), which are dropped. Phases 0–3 are done and stay as written.
+
+## Signal Desk Live
+
+| Stage | Build | Done when |
+|---|---|---|
+| **1. Catch filings** (built; delay not yet measured in earnings season) | Go watcher, Postgres queue, retries, daily double-check | Killing it mid-run loses nothing and stores nothing twice |
+| **2. Read them** | Model label and quote check; doubtful ones become "Not sure" | Every label shown has a real quote and an SEC link |
+| **3. Show them** | React board, company page, replay mode | A stranger understands it in 10 seconds |
+| **4. Prove and ship** | Replay the busiest earnings day; public replay demo from saved results; video; diagram | Measured speed and accuracy in the README; one link to try |
+| **5. Alert people** (if time allows) | Login, watchlist, browser and email alerts | Only followers are alerted, once per update |
+
+**Targets (goals, not results).** First alert under 60 s for 95% of filings, counted from the SEC's
+acceptance time, the only timestamp it gives. Label under 5 min for 95%. "Raised" and "lowered" at least 90%
+correct. No lost filings.
+
+**Accuracy test.** The held-out labels are used up. The new test set is 2026 releases, which nothing here
+was tuned on: about 100 the model calls "raised" and 100 it calls "lowered". Two AI readers label them
+separately and the owner settles disagreements, plus a spot check of some they agree on. Agreement between
+AI readers is not proof, and the write-up says so.
+
+**Not building:** Kafka, Kubernetes, trading agents, buy/sell advice, a mobile app, more chatbot features.
+
+**Known limits.** Companies often publish earnings on a newswire before filing, so this does not beat the
+news. Live delays hold only while the machine is awake; after downtime nothing is lost, but it is late. The
+S&P 500 list is a snapshot: refresh it with `signaldesk universe-current`.
+
+---
+
+# The original plan (v1.1)
 
 Revised 6 Nov 2026 · owner: Vartika
 
@@ -248,6 +281,9 @@ What real data changed, in order. Each entry names the evidence.
 | 22 Dec 2026 | **Second reader (a separate Claude agent, blind to the hand labels and to each model answer) agrees with the hand labels on 62/95 = 0.65 [0.56, 0.75], kappa 0.54.** Held-out only: 38/57. Model vs second reader on held-out: 0.70 [0.58, 0.81], n=57; "raised" precision 10/15 | `eval/labels/guidance_second_reader.csv`, same rules, shuffled ids | The hand-label score of 0.63 stays the headline; no hand label was changed. Most common splits: raised vs issued (8), issued vs none (6). The agent saw the overall 0.63 and 0.35 figures partway through, but no per-release label. It is also an AI, so this is a second opinion, not ground truth |
 | 23 Dec 2026 | **Event-study plan, written before any return was computed.** Events: a fixed random 15% of in-index 2019–2025 releases whose company has prices (~1,700; at the rates seen in the 95 labelled releases that gives about 70 "lowered" and 35 "withdrawn"). Return: stock minus SPY, from the first open strictly after publication, held 1, 5 and 20 trading days | `guidance.study_sample`, `event_study.py`; extractor frozen at guidance-v2 | **Primary test: mean 20-day abnormal return after "raised".** Everything else is exploratory. 95% CIs resample whole months, since releases cluster in earnings season. n < 30 reads "insufficient n". Not measured by design: the overnight jump before that first open, which cannot be traded. No change to labels, horizons or sample after seeing results |
 | 23 Dec 2026 | **Event-study result. Primary test: mean 20-day abnormal return after "raised" is -0.05% [-0.84%, 0.75%], n=509: no drift detected.** All 1,749 sampled releases labelled (446 companies). Six labels have n ≥ 30 (raised 509, lowered 109, maintained 219, issued 278, withdrawn 44, none 588); "mixed" (n=2) reads "insufficient n" | Notebook 05, `reports/05_event_study.csv` and `.png`; both 20-day means for "raised" and "lowered" recomputed separately in SQL | **Phase 3 event-study gate met; the result is null.** Of 18 intervals, one misses zero ("lowered", 1 day, +0.89% [0.32, 1.47]), about what chance gives, and it is not a finding. Limits: label errors pull group differences towards zero; "withdrawn" falls in only 15 months; about 120 companies still await prices (monthly cap), so their releases are not in the sample; one release (DFS, acquired in 2025) has no 20-day return |
+| 24 Dec 2026 | **Label speed is enough for the busiest day.** Replaying the arrival times of 313 past days with 20+ releases against measured model times (median 13 s, 95th percentile 23 s), the worst day's 95th-percentile wait is under 1 min, and about 3 min if the model were twice as slow | `llm_calls`, `documents`; one label at a time, download not included | No keyword rules needed for speed |
+| 24 Dec 2026 | A simple wording rule ("raises … guidance") got 7 of 9 right and found 7 of 16 raises on the dev labels; the model got 14 of 16 right and found 14 | Dev labels only, small n | Dropped "fast rules first" from the plan; find another way to decide "Not sure" |
+| 24 Dec 2026 | The SEC's feed of new 8-Ks holds only the newest ~500, about two quiet days | Paging it | After downtime the watcher checks each company's own list too |
 
 ## Open questions
 

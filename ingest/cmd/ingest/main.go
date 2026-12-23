@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -32,6 +33,7 @@ type config struct {
 	dbURL    string
 	ua       string
 	dryRun   bool
+	watch    bool
 	maxPages int
 }
 
@@ -58,6 +60,7 @@ func parseFlags() (config, error) {
 	flag.StringVar(&cfg.dataDir, "data-dir", envOr("DATA_DIR", "data"), "raw file directory")
 	flag.StringVar(&cfg.dbURL, "db", os.Getenv("DATABASE_URL"), "Postgres URL")
 	flag.BoolVar(&cfg.dryRun, "dry-run", false, "list selected filings without downloading documents")
+	flag.BoolVar(&cfg.watch, "watch", false, "keep running: store new earnings releases as the SEC publishes them")
 	flag.IntVar(&cfg.maxPages, "max-older-pages", 20, "cap on older submissions pages per company")
 	flag.Parse()
 
@@ -112,6 +115,24 @@ func run(ctx context.Context, cfg config) error {
 	if err != nil {
 		return err
 	}
+	if cfg.watch {
+		if st == nil {
+			return errors.New("-watch needs the database; drop -dry-run")
+		}
+		follow := map[string]string{}
+		for _, t := range cfg.tickers {
+			cik := cfg.ciks[t]
+			if cik == "" {
+				cik = tickerMap[t].CIK
+			}
+			if cik == "" {
+				return fmt.Errorf("no CIK for %s", t)
+			}
+			follow[cik] = t
+		}
+		newWatcher(client, st, cfg.dataDir, follow).run(ctx)
+		return nil
+	}
 	sel := edgar.Selection{PerForm: cfg.forms, Since: cfg.since, Require8KItem: "2.02"}
 
 	var stats struct{ filings, stored, skipped, failed int }
@@ -145,7 +166,7 @@ func run(ctx context.Context, cfg config) error {
 		}
 		for _, f := range chosen {
 			stats.filings++
-			n, err := ingestFiling(ctx, client, st, cfg.dataDir, companyID, f)
+			n, err := ingestFiling(ctx, client, st, cfg.dataDir, companyID, f, false)
 			if err != nil {
 				slog.Error("filing", "ticker", ticker, "accession", f.AccessionNumber, "err", err)
 				stats.failed++
@@ -251,8 +272,9 @@ func companyFilings(ctx context.Context, c *edgar.Client, cfg config, cik string
 }
 
 // ingestFiling fetches the filing's index page (for the authoritative acceptance time) and the
-// document we analyse: the primary document for 10-K/10-Q, the EX-99.1 press release for 8-K.
-func ingestFiling(ctx context.Context, c *edgar.Client, st *store.Store, dataDir string, companyID int64, f edgar.Filing) (int, error) {
+// document we analyse: the primary document for 10-K/10-Q, the EX-99.1 press release for 8-K. About 1%
+// of earnings 8-Ks have no exhibit; with bodyFallback the 8-K itself is stored instead.
+func ingestFiling(ctx context.Context, c *edgar.Client, st *store.Store, dataDir string, companyID int64, f edgar.Filing, bodyFallback bool) (int, error) {
 	kind := "primary"
 	if f.Form == "8-K" {
 		kind = "ex99_1"
@@ -267,12 +289,16 @@ func ingestFiling(ctx context.Context, c *edgar.Client, st *store.Store, dataDir
 	}
 	idx, err := edgar.ParseIndex(idxBody)
 	if err != nil {
+		os.Remove(filepath.Join(dataDir, folder, "index.htm")) // or every retry would reread the bad page
 		return 0, err
 	}
 
 	name := f.PrimaryDocument
 	if kind == "ex99_1" {
 		doc, ok := idx.FindExhibit("EX-99.1", "EX-99")
+		if !ok && bodyFallback && len(idx.Documents) > 0 {
+			doc, ok, kind = idx.Documents[0], true, "primary"
+		}
 		if !ok {
 			return 0, fmt.Errorf("8-K %s has no EX-99 exhibit", f.AccessionNumber)
 		}

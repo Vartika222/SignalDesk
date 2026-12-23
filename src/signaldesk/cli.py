@@ -186,6 +186,16 @@ def grades_cmd(path: str = "reports/03_answers_for_grading.csv"):
         typer.echo(f"{col}: {s['mean']:.2f} [{s['lo']:.2f}, {s['hi']:.2f}]  n={s['n']} of {s['rows']} ({note})")
 
 
+@app.command("universe-current")
+def universe_current_cmd(out: str = "eval/universe/sp500_current.tickers"):
+    """Refresh the list of today's S&P 500 companies that `make watch` follows."""
+    from pathlib import Path
+
+    from signaldesk import universe
+
+    typer.echo(f"{universe.write_current(Path(out))} companies -> {out}")
+
+
 @app.command("universe")
 def universe_cmd(start: str = "2019-01-01", end: str = "2025-12-31",
                  out: str = "eval/universe/sp500_2019_2025.csv"):

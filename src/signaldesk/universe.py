@@ -237,3 +237,17 @@ def build(start: str, end: str, out: Path, data_dir: Path = settings.data_dir) -
     out.with_suffix(".tickers").write_text("".join(
         f"{r.ticker} {r.cik}  # {r.name}\n" for r in latest.itertuples()))
     return u
+
+
+def write_current(out: Path, data_dir: Path = settings.data_dir) -> int:
+    """Write today's S&P 500 for the live watcher, one line per company. Always asks Wikipedia again;
+    its copy is separate from the study's, which stays pinned."""
+    cache = data_dir / "raw" / "wikipedia-current"
+    (cache / f"{CURRENT_PAGE}.json").unlink(missing_ok=True)
+    html, rev = wiki_page(CURRENT_PAGE, cache)
+    t = pd.read_html(io.StringIO(html))[0].drop_duplicates("CIK")
+    if not 480 <= len(t) <= 520:
+        raise ValueError(f"expected about 500 companies on Wikipedia's page, found {len(t)}")
+    out.write_text(f"# S&P 500 from Wikipedia revision {rev}\n" + "".join(
+        f"{r.Symbol} {int(r.CIK):010d}  # {r.Security}\n" for r in t.itertuples()))
+    return len(t)
