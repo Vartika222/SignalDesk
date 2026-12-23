@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import logging
+from collections import Counter
 from pathlib import Path
 
 import psycopg
@@ -50,23 +51,25 @@ def pool_documents(conn: psycopg.Connection, pool: str) -> list[tuple[int, str]]
     return sorted(rows, key=lambda r: _draw(r[0]))
 
 
-def label_pool(conn: psycopg.Connection, pool: str) -> str:
-    """Label the pool with the live rule. For "older" only lowered alerts matter, so the model is not
-    asked about anything else, and the run stops once there are enough."""
+def label_pool(conn: psycopg.Connection, pool: str, skip: int = 0) -> str:
+    """Label the pool with the live rule. Once the sheet has its raised and not-sure releases (it takes the
+    first ones in this order), and always for "older", only lowered alerts matter: the model is not asked
+    about anything else. "older" stops once there are enough. skip: releases an earlier run went through."""
     b = default_backend()
     done = dict(conn.execute("SELECT document_id, value FROM signals WHERE kind = %s AND extractor = %s",
                              (KIND, clarity.extractor(b))).fetchall())
-    docs, lowered = pool_documents(conn, pool), 0
+    docs, seen = pool_documents(conn, pool), Counter()
     for n, (doc_id, raw_path) in enumerate(docs, 1):
         value = done.get(doc_id)
-        if value is None:
+        if value is None and n > skip:
+            all_labels = pool == "2026" and (seen["raised"] < PER_LABEL or seen[clarity.NOT_SURE] < NOT_SURE)
             raw = (settings.data_dir / raw_path).read_bytes()
-            if pool == "2026" or clarity.clear_direction(find_passage(html_to_text(raw)))[0] == "lowered":
+            if all_labels or clarity.clear_direction(find_passage(html_to_text(raw)))[0] == "lowered":
                 value = clarity.save_alert(conn, doc_id, raw, backend=b)
-        lowered += value == "lowered"
+        seen[value] += 1
         if n % 100 == 0:
             log.info("%s: %d/%d releases", pool, n, len(docs))
-        if pool == "older" and lowered == OLDER_LOWERED:
+        if pool == "older" and seen["lowered"] == OLDER_LOWERED:
             break
     return f"{pool}: went through {n} of {len(docs)} releases"
 

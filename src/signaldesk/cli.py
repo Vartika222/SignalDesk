@@ -251,12 +251,13 @@ def watch_labels_cmd(once: bool = typer.Option(False, help="stop when nothing is
 
 
 @app.command("alert-test-label")
-def alert_test_label_cmd(pool: str = typer.Argument(help="2026 or older")):
+def alert_test_label_cmd(pool: str = typer.Argument(help="2026 or older"),
+                         skip: int = typer.Option(0, help="releases an earlier run already went through")):
     """Label the releases the live-alert accuracy test draws from (resumes where a stopped run left off)."""
     from signaldesk import alert_test
 
     with db.connect() as conn:
-        typer.echo(alert_test.label_pool(conn, pool))
+        typer.echo(alert_test.label_pool(conn, pool, skip))
 
 
 @app.command("guidance-eval")
