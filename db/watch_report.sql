@@ -11,5 +11,12 @@ SELECT 'seconds until stored, followed earnings', count(*),
        round(max(extract(epoch FROM stored_at - accepted_at))::numeric, 1)
 FROM filings WHERE live AND status = 'done'
 UNION ALL
+SELECT 'seconds until labelled, followed earnings', count(*),
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM s.created_at - f.accepted_at))::numeric, 1),
+       round(percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM s.created_at - f.accepted_at))::numeric, 1),
+       round(max(extract(epoch FROM s.created_at - f.accepted_at))::numeric, 1)
+FROM filings f JOIN documents d USING (accession_no) JOIN signals s ON s.document_id = d.id
+WHERE f.live AND s.extractor LIKE 'live-%'
+UNION ALL
 SELECT 'filings ' || status || ', found by ' || seen_by, count(*), NULL, NULL, NULL
 FROM filings GROUP BY status, seen_by;

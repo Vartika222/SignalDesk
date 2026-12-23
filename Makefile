@@ -2,7 +2,7 @@ SHELL := /bin/bash
 -include .env
 export
 
-.PHONY: up down migrate ingest-dev ingest-dry index watch watch-report test test-fast test-go lint notebooks worker api grades
+.PHONY: up down migrate ingest-dev ingest-dry index watch watch-labels watch-report test test-fast test-go lint notebooks worker api grades
 
 up:              ## start Postgres + pgvector and apply migrations
 	docker compose up -d --wait
@@ -36,6 +36,9 @@ prices:          ## daily prices from Tiingo's free tier: ~10 h, 500 companies a
 
 watch: bin/ingest ## store new S&P 500 earnings releases as the SEC publishes them (Ctrl-C to stop; safe to kill)
 	./bin/ingest -watch -tickers-file eval/universe/sp500_current.tickers
+
+watch-labels:    ## label what `make watch` stores: raised, lowered or not sure (needs Ollama; run beside it)
+	uv run signaldesk watch-labels
 
 watch-report:    ## how far behind the SEC the feed runs, and what the queue holds
 	docker compose exec -T db psql -U signaldesk -c "$$(cat db/watch_report.sql)"

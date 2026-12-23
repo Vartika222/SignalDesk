@@ -226,6 +226,39 @@ def guidance_cmd(start: str = "2019-01-01", end: str = "2026-01-01",
         typer.echo(f"processed {guidance.run(conn, start=start, end=end, limit=limit, only=only)} releases")
 
 
+@app.command("watch-labels")
+def watch_labels_cmd(once: bool = typer.Option(False, help="stop when nothing is waiting")):
+    """Label each release `make watch` stores: raised, lowered or not sure. Runs until stopped."""
+    import logging
+    import time
+
+    from signaldesk import clarity
+
+    log = logging.getLogger(__name__)
+    while True:
+        try:
+            with db.connect() as conn:
+                while True:
+                    clarity.label_filings(conn)
+                    if once:
+                        return
+                    time.sleep(5)
+        except Exception as e:  # noqa: BLE001 - e.g. Ollama or Postgres restarting; nothing is lost, so wait
+            if once:
+                raise
+            log.error("labelling stopped, trying again in 30 s: %s", e)
+            time.sleep(30)
+
+
+@app.command("alert-test-label")
+def alert_test_label_cmd(pool: str = typer.Argument(help="2026 or older")):
+    """Label the releases the live-alert accuracy test draws from (resumes where a stopped run left off)."""
+    from signaldesk import alert_test
+
+    with db.connect() as conn:
+        typer.echo(alert_test.label_pool(conn, pool))
+
+
 @app.command("guidance-eval")
 def guidance_eval_cmd(split: str = "dev", sheet: str = "eval/labels/guidance.csv"):
     """Agreement between the guidance extractor and the hand labels, with a 95% bootstrap CI."""
