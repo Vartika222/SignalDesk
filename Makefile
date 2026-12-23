@@ -31,13 +31,16 @@ TICKERS ?= eval/universe/sp500_2019_2025.tickers
 ingest-universe: bin/ingest
 	./bin/ingest -tickers-file $(TICKERS) -forms 8-K:0 -since 2019-01-01 -max-older-pages 40 $(ARGS)
 
+prices:          ## daily prices from Tiingo's free tier: ~10 h, 500 companies a month; run again next month
+	uv run signaldesk prices
+
 bin/api: ingest/go.mod $(wildcard ingest/cmd/api/*.go ingest/cmd/api/web/*)
 	cd ingest && go build -o ../bin/api ./cmd/api
 
 worker:          ## answer worker (search models + local LLM), localhost:8001
 	uv run signaldesk worker
 
-api: bin/api     ## ask page on http://127.0.0.1:8080, grading page on /grade (run `make worker` too)
+api: bin/api     ## landing page on http://127.0.0.1:8080, ask on /ask, grading on /grade (run `make worker` too)
 	./bin/api
 
 grades:          ## faithfulness / correctness from the grading sheet, with 95% CIs

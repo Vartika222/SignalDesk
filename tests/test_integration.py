@@ -341,11 +341,75 @@ def test_guidance_extraction_keeps_only_verified_labels(conn, monkeypatch):
     assert guidance.run(conn, start="2024-01-01", end="2025-01-01", backend=good) == 1
     assert guidance.run(conn, start="2024-01-01", end="2025-01-01", backend=good) == 0, "done once"
     row = conn.execute("SELECT value, model_value, quote_check, published_at FROM signals"
-                       " WHERE extractor = 'guidance-v1/fake-guidance'").fetchone()
+                       " WHERE extractor = 'guidance-v2/fake-guidance'").fetchone()
     assert row[:3] == ("lowered", "lowered", "exact") and row[3] == T_8K
 
     invented = fake({"label": "raised", "quote": "Acme raises its outlook to $3 billion"}, model="fake-liar")
     guidance.run(conn, start="2024-01-01", end="2025-01-01", backend=invented)
     row = conn.execute("SELECT value, model_value, quote_check FROM signals"
-                       " WHERE extractor = 'guidance-v1/fake-liar'").fetchone()
+                       " WHERE extractor = 'guidance-v2/fake-liar'").fetchone()
     assert row == ("none", "raised", "fail_not_found"), "a label with an invented quote is not kept"
+
+
+def test_price_fetch_respects_monthly_cap_resumes_and_checks_names(conn):
+    from datetime import date as d
+
+    from signaldesk import prices
+    from signaldesk.prices import Job
+
+    jobs = [Job("SPY", "SPY", d(2024, 1, 1), d(2024, 1, 5)),
+            Job("OLD", "0000000009", d(2024, 1, 1), d(2024, 1, 5), "Old Widgets", True),
+            Job("REUSED", "0000000008", d(2024, 1, 1), d(2024, 1, 5), "Gone Corp", True),
+            Job("MISSING", "0000000007", d(2024, 1, 1), d(2024, 1, 5)),
+            Job("LATER", "0000000006", d(2024, 1, 1), d(2024, 1, 5))]
+    asked = []
+
+    def fetch(job, token):
+        asked.append(job.symbol)
+        if job.symbol == "MISSING":
+            raise LookupError(job.symbol)
+        return [{"date": "2024-01-02T00:00:00.000Z", "open": 10, "close": 11, "adjOpen": 5, "adjClose": 5.5}]
+
+    names = {"OLD": "OLD WIDGETS INC", "REUSED": "Brand New Startup Inc"}
+    run = lambda **kw: prices.run(conn, jobs, token="t", fetch=fetch,  # noqa: E731
+                                  name_of=lambda j, t: names[j.symbol], wait=0, **kw)
+    c = run(monthly=4)
+    assert c == {"ok": 2, "not_found": 1, "name_mismatch": 1, "error": 0, "left": 1}
+    assert "REUSED" not in asked, "a mismatched name is never priced"
+    assert conn.execute("SELECT adj_close FROM prices WHERE series = '0000000009'").fetchone()[0] == 5.5
+    assert run(monthly=4)["ok"] == 0, "cap reached: LATER waits for next month"
+    asked.clear()
+    assert run(monthly=10)["ok"] == 1 and asked == ["LATER"], "resume fetches only what is left"
+
+    # Correcting a symbol or name reopens a settled mismatch; a full month still retries paid symbols.
+    jobs[2] = Job("REUSED", "0000000008", d(2024, 1, 1), d(2024, 1, 5), "Brand New Startup", True)
+    jobs.insert(1, Job("EXTRA", "0000000005", d(2024, 1, 1), d(2024, 1, 5)))
+    asked.clear()
+    assert run(monthly=5)["ok"] == 1 and asked == ["REUSED"], "EXTRA is over the cap and waits"
+
+
+def test_event_study_from_sampled_release_to_abnormal_return(conn, monkeypatch, tmp_path):
+    from signaldesk import event_study, guidance
+
+    monkeypatch.setattr(guidance, "settings", pipeline.settings)
+    u = tmp_path / "u.csv"
+    head = "ticker,name,start,end,cik,match\n"
+    u.write_text(head + "ACME,Acme,2019-01-01,2025-12-31,0000000001,table\n")
+    assert guidance.study_sample(conn, u, 1.0) == [], "no prices for Acme yet"
+    # Published Thu 24 Oct 2024 16:15 New York, so the position opens on Friday the 25th.
+    conn.cursor().executemany(
+        "INSERT INTO prices (series, day, adj_open, adj_close, source) VALUES (%s, %s, %s, %s, 'test')",
+        [("0000000001", "2024-10-24", 50, 50), ("0000000001", "2024-10-25", 40, 38),
+         ("MKT", "2024-10-24", 100, 100), ("MKT", "2024-10-25", 100, 101)])
+    ids = guidance.study_sample(conn, u, 1.0)
+    assert len(ids) == 1 and guidance.study_sample(conn, u, 0.0) == []
+    u.write_text(head + "ACME,Acme,2019-01-01,2024-10-23,0000000001,table\n")
+    assert guidance.study_sample(conn, u, 1.0) == [], "had left the index the day before"
+
+    b = fake({"label": "lowered", "quote": "lowered from its prior outlook of $2.2 billion"}, model="fake-es")
+    assert guidance.run(conn, only=[], backend=b) == 0
+    assert guidance.run(conn, only=ids, backend=b) == 1
+    er = event_study.event_returns(
+        *event_study.load(conn, "guidance-v2/fake-es", ids, market="MKT"), horizons=(1,))
+    assert er.value.tolist() == ["lowered"]
+    assert er.abn_1[0] == pytest.approx((38 / 40 - 1) - (101 / 100 - 1))
