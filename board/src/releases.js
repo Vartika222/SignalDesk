@@ -1,5 +1,7 @@
 // Plain functions the pages share; tested with `npm test`.
 
+export const REPLAY_DAY = "2026-10-29"; // the day `signaldesk board-label` labels by default
+
 export const LABELS = {
   raised: { text: "▲ Raised", badge: "ok" },
   lowered: { text: "▼ Lowered", badge: "bad" },

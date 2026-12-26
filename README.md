@@ -5,6 +5,9 @@ Cited, point-in-time signals from SEC filings, with honest evaluation.
 Now being built into **Signal Desk Live**: when an S&P 500 company files its earnings, catch the filing
 within a minute, then say whether it raised or lowered its forecast, with the exact quote.
 
+**[Try the replay demo](https://vartika222.github.io/SignalDesk/)**: 69 real earnings releases from 29 October 2026,
+the year's busiest earnings day, arriving one a second. It runs on saved results, not live data.
+
 Research only. Not investment advice.
 
 **Status:** the live watcher and board are built. The watcher survives being killed mid-run; its delay is not yet measured in earnings season. Phase 3 built: guidance labels from earnings releases and a first event study, which found **no drift after raised guidance**. Phase 2 (cited answers) scores faithfulness 0.88 and correctness 0.67, hand-graded on held-out, both below target. Plan, gates and findings log: [docs/PRD.md](docs/PRD.md).
@@ -138,6 +141,7 @@ make watch                  # follow the SEC's feed; store new S&P 500 earnings 
 make watch-labels           # beside it: label each one raised, lowered or not sure, with the quote
 make board-label            # once: label the replay day and recent releases for the company pages
 make api                    # http://127.0.0.1:8080/live, /replay and /company/JBL (React; needs Node 24)
+make demo-data demo         # save the replay (with `make api` running) and build the public demo into board/dist
 make watch-report           # seconds behind the SEC, and what the queue holds
 ```
 

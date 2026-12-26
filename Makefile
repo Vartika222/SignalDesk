@@ -2,7 +2,7 @@ SHELL := /bin/bash
 -include .env
 export
 
-.PHONY: up down migrate ingest-dev ingest-dry index watch watch-labels watch-report board board-label test test-fast test-go test-board lint notebooks worker api grades
+.PHONY: up down migrate ingest-dev ingest-dry index watch watch-labels watch-report board board-label demo-data demo test test-fast test-go test-board lint notebooks worker api grades
 
 up:              ## start Postgres + pgvector and apply migrations
 	docker compose up -d --wait
@@ -47,11 +47,17 @@ BOARD := ingest/cmd/api/web/board/index.html
 board: $(BOARD)  ## build the live board (React, needs Node); the Go server embeds it
 board/node_modules: board/package-lock.json
 	cd board && npm ci && touch node_modules
-$(BOARD): board/node_modules board/index.html board/vite.config.js $(wildcard board/src/*)
+$(BOARD): board/node_modules board/index.html board/vite.config.js $(wildcard board/src/*) ingest/cmd/api/web/style.css
 	cd board && npm run build
 
 board-label:     ## label the replay day and the releases company pages show (needs Ollama; safe to stop)
 	uv run signaldesk board-label
+
+demo-data:       ## save the replay day's results for the public demo (needs `make api` running)
+	cd board && node save-demo.js
+
+demo: board/node_modules ## build the public replay into board/dist: plain files, no server or database
+	cd board && npm run build:demo
 
 bin/api: ingest/go.mod $(BOARD) $(wildcard ingest/cmd/api/*.go ingest/cmd/api/web/*)
 	cd ingest && go build -o ../bin/api ./cmd/api
