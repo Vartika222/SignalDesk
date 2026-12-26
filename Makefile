@@ -55,6 +55,7 @@ board-label:     ## label the replay day and the releases company pages show (ne
 
 demo-data:       ## save the replay day's results for the public demo (needs `make api` running)
 	cd board && node save-demo.js
+	uv run signaldesk demo-answers
 
 demo: board/node_modules ## build the public replay into board/dist: plain files, no server or database
 	cd board && npm run build:demo

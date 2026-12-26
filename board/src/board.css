@@ -30,3 +30,17 @@ a.who:hover { text-decoration: underline; }
 .clock { font-weight: 700; font-size: 22px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .player .muted { font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 560px) { .player .muted { display: none; } .player { gap: 10px; } }
+
+.follow { margin-bottom: 20px; }
+.follow-form { display: flex; gap: 12px; align-items: end; }
+.follow-form .field { flex: 1; min-width: 0; }
+.problem { color: var(--color-error); }
+.follows { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; }
+.follows button { font: 600 14px var(--font-sans); color: var(--color-ink); background: var(--color-cyan-mist); border: 1px solid var(--color-cyan); border-radius: var(--radius); padding: 8px 12px; cursor: pointer; }
+.notify { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 20px; }
+.alerts-head { margin: 32px 0 12px; }
+.answer-text { margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.release .meta { margin-top: 8px; }
+
+.usecase { margin-top: 40px; }
+.usecase p { margin: 0; color: var(--color-steel); }
