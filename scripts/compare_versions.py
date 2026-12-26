@@ -25,6 +25,7 @@ def run(out: Path, src: str | None, questions: str) -> None:
     if src:
         sys.path.insert(0, src)
     import signaldesk
+    from signaldesk import llm
     from signaldesk.answer import ask
     from signaldesk.db import connect
     from signaldesk.evaluation import load_questions
@@ -34,11 +35,13 @@ def run(out: Path, src: str | None, questions: str) -> None:
         sys.exit(f"loaded {signaldesk.__file__}, not the code in {src}")
     cfg = SearchConfig(**json.loads(Path("reports/03_frozen_config.json").read_text()))
     done = json.loads(out.read_text()) if out.exists() else {}
+    # Version 1 has one model for everything.
+    model = getattr(llm, "answer_backend", llm.default_backend)().model
     with connect() as conn:
         for n, q in enumerate(load_questions(questions), 1):
             if q.id not in done:
                 a = ask(conn, q.text, cfg=cfg, tickers=[q.ticker], as_of=q.as_of)
-                done[q.id] = {"model": a.llm.model if a.llm else "", "status": a.status, "answer": a.answer,
+                done[q.id] = {"model": model, "status": a.status, "answer": a.answer,
                               "quotes": [c.quote for c in a.kept], "latency_ms": a.latency_ms}
                 out.write_text(json.dumps(done, indent=1, ensure_ascii=False))
             print(f"{n} done", flush=True)
