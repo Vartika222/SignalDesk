@@ -207,7 +207,7 @@ func (s *server) routes() http.Handler {
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8080", "listen address (localhost by default: the grading page writes files)")
 	worker := flag.String("worker", "http://127.0.0.1:8001", "answer worker URL")
-	gradingPath := flag.String("grading", "reports/03_answers_for_grading.csv", "grading sheet to read and write")
+	gradingPath := flag.String("grading", "reports/04_answers_for_grading.csv", "grading sheet to read and write")
 	labelsPath := flag.String("labels", "eval/labels/guidance.csv", "guidance label sheet to read and write")
 	dataDir := flag.String("data", "data", "directory holding the raw documents")
 	questionsPath := flag.String("questions", "eval/questions/heldout.jsonl", "questions shown next to each graded answer")

@@ -45,12 +45,13 @@ legend { font-size: 14px; font-weight: 500; margin-bottom: 8px; }
   <section class="intro">
     <p class="overline">Held-out answers</p>
     <h1 class="h-lg">Grade the answers</h1>
-    <p class="muted" style="margin:16px 0 0">Each click saves straight to <code>reports/03_answers_for_grading.csv</code>.</p>
+    <p class="muted" style="margin:16px 0 0">Each click saves by itself. You can stop and come back.</p>
   </section>
   <div class="how card fade-up" style="--i:3; margin-bottom:0">
-    <p><b>Faithful:</b> is everything the answer says backed by its own quotes? Judge only against the quotes, not your own knowledge. Choose N/A when the answer makes no claims (a refusal).</p>
-    <p><b>Correct:</b> does the answer match the reference answer or gold quotes? For a question the filings can't answer, a refusal counts as correct.</p>
-    <p>A draft from Claude is hidden under each answer. Make your own call first. Rows marked “check first” are ones the draft wasn't sure about.</p>
+    <p id="how-faithful"><b>Faithful:</b> is everything the answer says backed by its own quotes? Judge only against the quotes, not your own knowledge. Choose N/A when the answer makes no claims (a refusal).</p>
+    <p><b>Correct:</b> does the answer say the same as the reference? Rounding is fine ($12.4 billion for $12,396 million), and so is extra detail that is true. A different figure, period or business unit is wrong. “No answer” is right only when the reference says the filings can't answer.</p>
+    <p id="how-pairs" hidden>Each question comes twice, answered by the old and the new version in random order. Grade each answer on its own.</p>
+    <p id="how-draft">A draft from Claude is hidden under each answer. Make your own call first. Rows marked “check first” are ones the draft wasn't sure about.</p>
   </div>
 </div></section>
 <main class="wrap narrow">
@@ -68,7 +69,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const norm = (v) => (v === "1" || v === "1.0" ? "1" : v === "0" || v === "0.0" ? "0" : v === "na" ? "na" : "");
 let rows = [];
 
-const graded = (r) => norm(r.correct) !== "" && norm(r.faithful) !== "";
+// A sheet without a faithful column asks only for "correct".
+const graded = (r) => norm(r.correct) !== "" && (r.faithful === undefined || norm(r.faithful) !== "");
 
 function stats() {
   const done = rows.filter(graded).length;
@@ -76,7 +78,7 @@ function stats() {
   $("pbar").style.width = `${(100 * done) / rows.length}%`;
   const f = rows.map((r) => norm(r.faithful)).filter((x) => x === "1" || x === "0"), c = rows.map((r) => norm(r.correct)).filter(Boolean);
   const pct = (xs) => (xs.length ? `${Math.round((100 * xs.filter((x) => x === "1").length) / xs.length)}% of ${xs.length}` : "–");
-  $("score").textContent = `Faithful ${pct(f)} · Correct ${pct(c)}`;
+  $("score").textContent = rows.some((r) => r.faithful !== undefined) ? `Faithful ${pct(f)} · Correct ${pct(c)}` : "";
 }
 
 function opts(r, col, choices) {
@@ -93,7 +95,7 @@ function card(r, i) {
       <span class="badge ${refused ? "warn" : "ok"}">${esc(r.status)}</span>
       ${r.answerable === "False" ? `<span class="badge dark">can't-answer question</span>` : ""}
       ${r.check_first === "yes" ? `<span class="badge bad">check first</span>` : ""}
-      · ${esc(r.n_verified)}/${esc(r.n_claims)} quotes verified</div>
+      ${r.n_claims === undefined ? "" : `· ${esc(r.n_verified)}/${esc(r.n_claims)} quotes verified`}</div>
     <div class="q">${esc(r.question || "(question text not found)")}</div>
     <div class="cols">
       <div><h3>Model answer</h3><div class="text">${esc(r.answer)}</div>
@@ -103,7 +105,7 @@ function card(r, i) {
     </div>
     ${r.faithful_draft ? `<details><summary>Claude's draft</summary>faithful: ${esc(r.faithful_draft)} · correct: ${esc(r.correct_draft)}${r.draft_note ? ` · ${esc(r.draft_note)}` : ""}</details>` : ""}
     <div class="grades">
-      <fieldset><legend>Faithful to its quotes?</legend><div class="opts">${opts(r, "faithful", [["1", "Yes"], ["0", "No"], ["na", "N/A"]])}</div></fieldset>
+      ${r.faithful === undefined ? "" : `<fieldset><legend>Faithful to its quotes?</legend><div class="opts">${opts(r, "faithful", [["1", "Yes"], ["0", "No"], ["na", "N/A"]])}</div></fieldset>`}
       <fieldset><legend>Correct?</legend><div class="opts">${opts(r, "correct", [["1", "Yes"], ["0", "No"]])}</div></fieldset>
     </div>
     <div class="saved" id="s-${esc(r.id)}" aria-live="polite"></div>
@@ -136,6 +138,9 @@ $("filter").addEventListener("change", draw);
 fetch("/api/grading").then((r) => r.json()).then((data) => {
   if (data.error) throw new Error(data.error);
   rows = data;
+  const pairs = rows.every((r) => r.faithful === undefined);
+  $("how-faithful").hidden = $("how-draft").hidden = pairs;
+  $("how-pairs").hidden = !pairs;
   draw();
 }).catch((err) => { $("list").innerHTML = `<div class="card">Could not load the sheet: ${esc(err.message)}</div>`; });
 </script>
