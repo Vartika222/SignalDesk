@@ -259,6 +259,19 @@ def board_label_cmd(day: datetime = typer.Option("2026-10-29", formats=["%Y-%m-%
         typer.echo(f"labelled {clarity.label_board(conn, day.date())} releases")
 
 
+@app.command("demo-answers")
+def demo_answers_cmd(out: str = "board/demo/answers.json"):
+    """Save the hand-graded held-out answers for the public demo (no model calls: stored replies only)."""
+    from pathlib import Path
+
+    from signaldesk.grading import graded_answers
+
+    with db.connect() as conn:
+        rows = graded_answers(conn, "reports/03_answers_for_grading.csv", "eval/questions/heldout.jsonl")
+    Path(out).write_text(json.dumps(rows, indent=1, ensure_ascii=False) + "\n")
+    typer.echo(f"saved {len(rows)} answers, {sum(r['correct'] for r in rows)} graded correct")
+
+
 @app.command("alert-test-label")
 def alert_test_label_cmd(pool: str = typer.Argument(help="2026 or older"),
                          skip: int = typer.Option(0, help="releases an earlier run already went through")):

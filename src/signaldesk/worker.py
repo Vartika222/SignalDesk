@@ -51,14 +51,8 @@ def parse_request(body: bytes) -> dict:
             "as_of": datetime.fromisoformat(as_of) if as_of else None}
 
 
-def serve(host: str, port: int, cfg) -> None:
-    with db.connect() as conn:
-        _serve(conn, host, port, cfg)
-
-
-def _serve(conn, host: str, port: int, cfg) -> None:
+def handler(cfg) -> type[BaseHTTPRequestHandler]:
     from signaldesk.answer import ask
-
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, payload: dict) -> None:
@@ -82,7 +76,8 @@ def _serve(conn, host: str, port: int, cfg) -> None:
             except (ValueError, json.JSONDecodeError) as e:
                 return self._send(400, {"error": str(e)})
             try:
-                a = ask(conn, req["question"], cfg=cfg, tickers=req["tickers"], as_of=req["as_of"])
+                with db.connect() as conn:  # one per question, so a database restart can't break the worker
+                    a = ask(conn, req["question"], cfg=cfg, tickers=req["tickers"], as_of=req["as_of"])
             except Exception as e:  # keep the worker up; the page shows the reason
                 log.exception("ask failed")
                 return self._send(500, {"error": f"{type(e).__name__}: {e}"})
@@ -91,11 +86,16 @@ def _serve(conn, host: str, port: int, cfg) -> None:
         def log_message(self, fmt, *args):
             log.info("worker %s", fmt % args)
 
+    return Handler
+
+
+def serve(host: str, port: int, cfg) -> None:
     # Warm the embedder and reranker so the first real question doesn't pay the load time.
     from signaldesk.search import search
-    search(conn, "warm up", cfg.but(k=1))
+    with db.connect() as conn:
+        search(conn, "warm up", cfg.but(k=1))
     from signaldesk import llm
     llm.default_backend().preload()  # so the first question isn't a cold start
     # Single-threaded on purpose: one local model, one question at a time.
     log.info("answer worker on http://%s:%d", host, port)
-    HTTPServer((host, port), Handler).serve_forever()
+    HTTPServer((host, port), handler(cfg)).serve_forever()

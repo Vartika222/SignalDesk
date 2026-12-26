@@ -12,7 +12,7 @@
 | **2. Read them** (built; first version failed its test, second is tested January to March 2027) | Clear-wording rules plus the model label; doubtful ones become "Not sure" | Every label shown has a real quote and an SEC link |
 | **3. Show them** (built; not yet shown to a stranger) | React board, company page, replay mode | A stranger understands it in 10 seconds |
 | **4. Prove and ship** | Replay the busiest earnings day; public replay demo from saved results; video; diagram | Measured speed and accuracy in the README; one link to try |
-| **5. Alert people** (if time allows) | Login, watchlist, browser and email alerts | Only followers are alerted, once per update |
+| **5. Alert people** (watchlist and browser alerts built; login and email not) | Watchlist kept in the browser, notifications while a tab is open | Only followers are alerted, once per update |
 
 **Targets (goals, not results).** First alert under 60 s for 95% of filings, counted from the SEC's
 acceptance time, the only timestamp it gives. Label under 5 min for 95%. "Raised" and "lowered" at least 90%
@@ -308,6 +308,8 @@ What real data changed, in order. Each entry names the evidence.
 | 24 Dec 2026 | **live-v2 fixes the mistakes live-v1 made.** It searches the whole release, including "prior / updated guidance" tables, for a forecast moving the other way, and ignores costs, quarters already over, earlier changes and reasons for write-downs. On the used-up test releases it keeps 87 of 88 right "raised" alerts and holds back 8 of 12 wrong ones; 2026 "lowered": 11 of 12 kept, both wrong ones held; older "lowered": 61 of 62 kept, all 13 wrong ones held | `clarity.py`; the 229 test releases and 1,874 from 2019-2025 | **Not an accuracy measurement:** the rule was built from these mistakes, so new releases will score lower. On the 2019-2025 releases it says "raised" 253 times (v1: 258) and "lowered" 86 (v1: 102). Real test: January to March 2027 |
 | 26 Dec 2026 | **The board is built:** live list, company page and a replay of 29 October 2026, the busiest earnings day of 2026 (69 releases). It shows live-v2 labels only, never the version that failed | `board/`, `ingest/cmd/api/board.go` | The replay adds one filing a second in the SEC's order. Its labels were made afterwards, so it shows nothing about speed, and live-v2 was built knowing 2026 mistakes, so it shows nothing about accuracy |
 | 26 Dec 2026 | **The public replay demo is one static page built from saved results,** so it needs no server, database or model and costs nothing to host | `board/demo/data.json`, `.github/workflows/pages.yml` | It leaves out the live board and the ask page, which need this laptop. The page says the results are saved and that accuracy is still being tested |
+| 26 Dec 2026 | **Where the 18 wrong held-out answers went wrong.** In 9 the right passage was in the 5 the model was given: 5 answered wrongly, 4 quoted text the verifier could not find. In the other 9 search missed it, though for 5 of those it was ranked 6 to 10 | `reports/03_heldout_per_question.csv` joined with the grading sheet | Search and reading cost about the same. These 55 questions are now used up: any fix is tuned on dev and scored on new questions |
+| 26 Dec 2026 | **The Ask page had been down since Postgres restarted on 24 Dec:** the worker kept the one database connection it opened at startup | Worker log; `test_each_question_gets_its_own_connection` | A connection per question |
 
 ## Open questions
 

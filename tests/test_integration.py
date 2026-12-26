@@ -427,3 +427,25 @@ def test_board_label_reads_the_replay_day_once(conn, monkeypatch):
     assert clarity.label_board(conn, date(2024, 10, 24), backend=b) == 0, "already labelled"
     n = conn.execute("SELECT count(*) FROM signals WHERE extractor = %s", (clarity.extractor(b),)).fetchone()[0]
     assert n == 1
+
+
+def test_graded_answers_come_from_the_stored_call(conn, tmp_path):
+    from signaldesk.grading import graded_answers
+
+    text = "What is 100% of Acme's revenue outlook now?"
+    good, bad = "lowered from its prior outlook of $2.2 billion", "a sentence Acme never wrote"
+    ask(conn, text, cfg=CFG, backend=fake({"answerable": True, "answer": "It fell.", "claims": [
+        {"text": "It fell.", "passage_id": "P1", "quote": good},
+        {"text": "Invented.", "passage_id": "P1", "quote": bad}]}, model="fake-graded"))
+    questions, sheet = tmp_path / "q.jsonl", tmp_path / "s.csv"
+    questions.write_text(_json.dumps({"id": "h1", "split": "heldout", "ticker": "ACME", "text": text,
+                                      "labelled_by": "t", "gold_answer": "$2.0 to $2.05 billion",
+                                      "gold": [{"accession_no": "0000000001-24-000002", "quote": good}]}))
+    head = "id,model,status,answer,n_verified,quotes,correct\n"
+    sheet.write_text(head + f"h1,fake-graded,answered,It fell.,1,{good} || {bad},1\n")
+    [a] = graded_answers(conn, sheet, questions)
+    assert a["correct"] and a["answered"] and [c["found"] for c in a["claims"]] == [True, False]
+    assert a["claims"][0]["form"] == "8-K" and a["claims"][0]["url"].startswith("https://")
+    sheet.write_text(head + "h1,fake-graded,answered,It fell.,1,some other quote,1\n")
+    with pytest.raises(RuntimeError, match="no stored model call"):
+        graded_answers(conn, sheet, questions)

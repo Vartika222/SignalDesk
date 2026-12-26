@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -82,5 +83,15 @@ func TestBoard(t *testing.T) {
 		t.Fatalf("company: %+v", c)
 	}
 	get("/api/company/ZZZ", 404)
+
+	s.watched = filepath.Join(t.TempDir(), "watched.tickers")
+	if err := os.WriteFile(s.watched, []byte("# S&P 500\nAAA.OLD 01  # Aaa\nAAA.B 01  # Aaa\nNEW 99  # Just Joined\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	s.routes().ServeHTTP(w, httptest.NewRequest("GET", "/api/followable", nil))
+	if got := strings.TrimSpace(w.Body.String()); got != `{"companies":[{"ticker":"AAA","name":"Aaa"},{"ticker":"NEW","name":"Just Joined"}]}` {
+		t.Fatalf("followable: %s", got)
+	}
 	get("/api/board?day=yesterday", 400)
 }

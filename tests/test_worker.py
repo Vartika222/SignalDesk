@@ -26,3 +26,35 @@ def test_answer_json_is_serialisable():
     out = json.loads(json.dumps(answer_json(a)))
     assert out["claims"][0]["ok"] is True and out["passages"][0]["published_at"].startswith("2026-10-30")
     assert out["cached"] is False
+
+
+def test_each_question_gets_its_own_connection(monkeypatch):
+    """A worker holding one connection answered every question with an error after Postgres restarted."""
+    import threading
+    import urllib.request
+    from contextlib import contextmanager
+    from http.server import HTTPServer
+
+    from signaldesk import answer, worker
+
+    opened = []
+
+    @contextmanager
+    def connect():
+        opened.append(object())
+        yield opened[-1]
+
+    used = []
+    reply = Answer("q", "answered", "a", [], [])
+    monkeypatch.setattr(worker.db, "connect", connect)
+    monkeypatch.setattr(answer, "ask", lambda conn, q, **kw: used.append(conn) or reply)
+    srv = HTTPServer(("127.0.0.1", 0), worker.handler(None))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_port}/ask"
+    try:
+        for _ in range(2):
+            urllib.request.urlopen(url, data=b'{"question": "q"}', timeout=5)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert used == opened and len(opened) == 2

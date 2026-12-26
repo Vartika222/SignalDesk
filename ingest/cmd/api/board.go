@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -87,6 +89,48 @@ func (s *server) board(w http.ResponseWriter, r *http.Request) {
 	}
 	out["releases"] = list
 	writeJSON(w, 200, out)
+}
+
+// followable lists the companies the watcher watches, from the same file it reads: following any other
+// company would silently never alert.
+func (s *server) followable(w http.ResponseWriter, r *http.Request) {
+	type company struct {
+		Ticker string `json:"ticker"`
+		Name   string `json:"name"`
+	}
+	if s.db == nil {
+		writeJSON(w, 503, map[string]string{"error": "no database: set DATABASE_URL"})
+		return
+	}
+	file, err := os.ReadFile(s.watched)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	tickers := map[string]string{} // CIK -> the ticker the board shows, which wins over the file's
+	rows, err := s.db.Query(r.Context(), `SELECT cik, ticker FROM companies WHERE ticker IS NOT NULL`)
+	if err == nil {
+		var cik, ticker string
+		_, err = pgx.ForEachRow(rows, []any{&cik, &ticker}, func() error { tickers[cik] = ticker; return nil })
+	}
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	list, listed := []company{}, map[string]bool{}
+	for _, line := range strings.Split(string(file), "\n") { // "AAPL 0000320193  # Apple Inc."
+		entry, name, _ := strings.Cut(line, "#")
+		f := strings.Fields(entry)
+		if len(f) < 2 || listed[f[1]] { // two share classes are one company
+			continue
+		}
+		listed[f[1]] = true
+		if t, ok := tickers[f[1]]; ok {
+			f[0] = t
+		}
+		list = append(list, company{f[0], strings.TrimSpace(name)})
+	}
+	writeJSON(w, 200, map[string]any{"companies": list})
 }
 
 // company returns a company's name and its last 8 releases (as many as `signaldesk board-label` labels).

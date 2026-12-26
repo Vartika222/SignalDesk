@@ -64,6 +64,7 @@ type server struct {
 	db      *pgxpool.Pool // nil when DATABASE_URL is unset; the ticker list is then empty
 	grading *gradingSheet
 	labels  *labelSheet
+	watched string // the tickers file `make watch` follows
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -184,12 +185,13 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /ask", page("ask.html"))
 	mux.HandleFunc("GET /style.css", page("style.css"))
 	mux.HandleFunc("GET /grade", page("grade.html"))
-	for _, path := range []string{"GET /live", "GET /replay", "GET /company/{ticker}"} {
+	for _, path := range []string{"GET /live", "GET /replay", "GET /alerts", "GET /company/{ticker}"} {
 		mux.HandleFunc(path, page("board/index.html")) // the React app, built from board/ by `make api`
 	}
 	mux.Handle("GET /board/assets/", http.FileServerFS(web))
 	mux.HandleFunc("GET /api/board", s.board)
 	mux.HandleFunc("GET /api/company/{ticker}", s.company)
+	mux.HandleFunc("GET /api/followable", s.followable)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]bool{"ok": true}) })
 	mux.HandleFunc("POST /api/ask", s.ask)
 	mux.HandleFunc("GET /api/companies", s.companies)
@@ -209,6 +211,7 @@ func main() {
 	labelsPath := flag.String("labels", "eval/labels/guidance.csv", "guidance label sheet to read and write")
 	dataDir := flag.String("data", "data", "directory holding the raw documents")
 	questionsPath := flag.String("questions", "eval/questions/heldout.jsonl", "questions shown next to each graded answer")
+	watched := flag.String("watched", "eval/universe/sp500_current.tickers", "companies the watcher follows")
 	flag.Parse()
 
 	qs, err := loadQuestions(*questionsPath)
@@ -220,6 +223,7 @@ func main() {
 		client:  &http.Client{Timeout: 5 * time.Minute}, // local 7B model on a laptop: answers can take a minute
 		grading: &gradingSheet{path: *gradingPath, questions: qs},
 		labels:  &labelSheet{path: *labelsPath, dataDir: *dataDir},
+		watched: *watched,
 	}
 	if url := os.Getenv("DATABASE_URL"); url != "" {
 		if s.db, err = pgxpool.New(context.Background(), url); err != nil {

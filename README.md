@@ -6,7 +6,8 @@ Now being built into **Signal Desk Live**: when an S&P 500 company files its ear
 within a minute, then say whether it raised or lowered its forecast, with the exact quote.
 
 **[Try the replay demo](https://vartika222.github.io/SignalDesk/)**: 69 real earnings releases from 29 October 2026,
-the year's busiest earnings day, arriving one a second. It runs on saved results, not live data.
+the year's busiest earnings day, arriving one a second. It also has the alerts page and all
+55 graded RAG answers, mistakes included. It runs on saved results, not live data.
 
 Research only. Not investment advice.
 
@@ -16,6 +17,13 @@ Research only. Not investment advice.
 
 *The ask page (Go API → Python answer worker → local qwen2.5:7b). Answers shown are cached held-out runs;
 a fresh question takes about a minute on a laptop.*
+
+## Who it's for
+
+An analyst or reporter who covers a handful of companies. On 29 October 2026, 69 S&P 500 releases came out, 28 of them
+in the hour after 4 pm. They follow their own companies and get a browser notification when one reports: forecast
+raised, lowered, or "not sure, read it yourself", with the exact line and a link to the filing. For anything else in
+the filings, they can ask a question and get an answer with checked quotes (10 companies so far).
 
 ## How Signal Desk Live works
 
@@ -157,7 +165,7 @@ uv run jupytext --to ipynb --execute --output reports/05_guidance_event_study.ip
 make watch                  # follow the SEC's feed; store new S&P 500 earnings releases (safe to kill)
 make watch-labels           # beside it: label each one raised, lowered or not sure, with the quote
 make board-label            # once: label the replay day and recent releases for the company pages
-make api                    # http://127.0.0.1:8080/live, /replay and /company/JBL (React; needs Node 24)
+make api                    # http://127.0.0.1:8080/live, /replay, /alerts and /company/JBL (React; needs Node 24)
 make demo-data demo         # save the replay (with `make api` running) and build the public demo into board/dist
 make watch-report           # seconds behind the SEC, and what the queue holds
 ```
