@@ -413,3 +413,17 @@ def test_event_study_from_sampled_release_to_abnormal_return(conn, monkeypatch, 
         *event_study.load(conn, "guidance-v2/fake-es", ids, market="MKT"), horizons=(1,))
     assert er.value.tolist() == ["lowered"]
     assert er.abn_1[0] == pytest.approx((38 / 40 - 1) - (101 / 100 - 1))
+
+
+def test_board_label_reads_the_replay_day_once(conn, monkeypatch):
+    from datetime import date
+
+    from signaldesk import clarity
+
+    monkeypatch.setattr(clarity, "settings", pipeline.settings)
+    b = fake({"label": "lowered", "quote": "lowered from its prior outlook of $2.2 billion"}, model="fake-b")
+    assert clarity.label_board(conn, date(2024, 10, 25), backend=b) == 0, "Acme published the day before"
+    assert clarity.label_board(conn, date(2024, 10, 24), backend=b) == 1
+    assert clarity.label_board(conn, date(2024, 10, 24), backend=b) == 0, "already labelled"
+    n = conn.execute("SELECT count(*) FROM signals WHERE extractor = %s", (clarity.extractor(b),)).fetchone()[0]
+    assert n == 1

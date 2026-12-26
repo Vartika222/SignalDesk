@@ -7,7 +7,7 @@ within a minute, then say whether it raised or lowered its forecast, with the ex
 
 Research only. Not investment advice.
 
-**Status:** the live watcher is built and survives being killed mid-run; its delay is not yet measured in earnings season. Phase 3 built: guidance labels from earnings releases and a first event study, which found **no drift after raised guidance**. Phase 2 (cited answers) scores faithfulness 0.88 and correctness 0.67, hand-graded on held-out, both below target. Plan, gates and findings log: [docs/PRD.md](docs/PRD.md).
+**Status:** the live watcher and board are built. The watcher survives being killed mid-run; its delay is not yet measured in earnings season. Phase 3 built: guidance labels from earnings releases and a first event study, which found **no drift after raised guidance**. Phase 2 (cited answers) scores faithfulness 0.88 and correctness 0.67, hand-graded on held-out, both below target. Plan, gates and findings log: [docs/PRD.md](docs/PRD.md).
 
 ![Asking a question: the answer, its verified quote, and the filing passage it came from](docs/img/ask-demo.gif)
 
@@ -93,12 +93,12 @@ docs/PRD.md    requirements, phases and gates
 
 ## Run it
 
-Prerequisites: Docker, Go 1.25, [uv](https://docs.astral.sh/uv/).
+Prerequisites: Docker, Go 1.25, Node 24, [uv](https://docs.astral.sh/uv/).
 
 ```bash
 cp .env.example .env        # set SEC_USER_AGENT; SIGNALDESK_LLM=ollama (free, local) or ANTHROPIC_API_KEY for `ask`
 make up                     # Postgres + pgvector, migrations
-make test                   # Go + Python tests (first run downloads bge tokenizer/models)
+make test                   # Go, board and Python tests (first run downloads bge tokenizer/models)
 make ingest-dry             # what the dev slice would fetch
 make ingest-dev             # ~50 filings from 10 companies → data/raw + documents table
 make index                  # parse → 3 chunkers → 2 embedders
@@ -131,11 +131,13 @@ uv run signaldesk guidance --share 0.15  # label the study sample with the local
 uv run jupytext --to ipynb --execute --output reports/05_guidance_event_study.ipynb notebooks/05_guidance_event_study.py
 ```
 
-### Signal Desk Live: the watcher
+### Signal Desk Live
 
 ```bash
 make watch                  # follow the SEC's feed; store new S&P 500 earnings releases (safe to kill)
 make watch-labels           # beside it: label each one raised, lowered or not sure, with the quote
+make board-label            # once: label the replay day and recent releases for the company pages
+make api                    # http://127.0.0.1:8080/live, /replay and /company/JBL (React; needs Node 24)
 make watch-report           # seconds behind the SEC, and what the queue holds
 ```
 
