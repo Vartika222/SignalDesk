@@ -17,6 +17,18 @@ Research only. Not investment advice.
 *The ask page (Go API → Python answer worker → local qwen2.5:7b). Answers shown are cached held-out runs;
 a fresh question takes about a minute on a laptop.*
 
+## How Signal Desk Live works
+
+```mermaid
+flowchart LR
+    SEC["SEC EDGAR"] -->|"checked<br/>every 10 s"| W["Watcher (Go)<br/>keeps S&P 500 earnings<br/>retries, fills gaps"]
+    W --> DB[("Postgres<br/>queue, filings,<br/>labels")]
+    DB <--> L["Labeller (Python)<br/>1. wording rules<br/>2. local AI model<br/>both agree: raised or lowered<br/>otherwise: not sure"]
+    DB --> API["API (Go)"]
+    API --> B["Live board (React)"]
+    API -->|"one saved day"| D["Public replay demo<br/>(GitHub Pages)"]
+```
+
 ## Results so far
 
 | Measure | Value | n | Where |
@@ -70,7 +82,8 @@ The frozen pipeline: 512-token section-aware chunks, bge-small embeddings, hybri
 
 ```
 ingest/      Go: EDGAR client (≤8 req/s, retries, Retry-After), filing selection, raw store
-ingest/cmd/api  Go: ask page, grading page, input validation; forwards questions to the worker
+ingest/cmd/api  Go: board data, ask page, grading page; forwards questions to the worker
+board/       React: live board, company pages, replay, and the public demo
 src/signaldesk/
   parse.py       HTML → text (tables kept as rows) → Item sections (TOC-aware)
   chunk.py       paragraph-aware and fixed-window chunkers; chunks are exact substrings
@@ -82,6 +95,7 @@ src/signaldesk/
   llm.py         cached model calls: local Ollama (qwen2.5:7b) or Claude (budgeted, refusal fallback)
   evaluation.py  quote-span gold, recall@k / MRR / nDCG, bootstrap CIs
   guidance.py    guidance direction (raised, lowered, ...) from releases, with a checked quote
+  clarity.py     live labels: clear wording and the model must agree, else "not sure"
   prices.py      daily adjusted prices from Tiingo, within the free tier's limits
   event_study.py abnormal returns from the first tradable open; month-resampled CIs
   pipeline.py    idempotent parse → chunk → embed batches
