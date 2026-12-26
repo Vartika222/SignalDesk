@@ -26,7 +26,10 @@ flowchart LR
     DB <--> L["Labeller (Python)<br/>1. wording rules<br/>2. local AI model<br/>both agree: raised or lowered<br/>otherwise: not sure"]
     DB --> API["API (Go)"]
     API --> B["Live board (React)"]
-    API -->|"one saved day"| D["Public replay demo<br/>(GitHub Pages)"]
+    API --> D["Public replay demo<br/>(GitHub Pages)<br/>one saved day"]
+    D ~~~ gap["#8195;#8195;#8195;#8195;#8195;#8195;#8195;#8195;#8195;#8195;"]
+    style gap fill:none,stroke:none
+    %% gap: GitHub draws its zoom buttons over the bottom right corner
 ```
 
 ## Results so far
