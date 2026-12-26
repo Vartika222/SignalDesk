@@ -1,12 +1,29 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import "../../ingest/cmd/api/web/style.css";
 import "./board.css";
-import { LABELS, age, arrived, counts, note, quote } from "./releases.js";
+import { LABELS, REPLAY_DAY, age, arrived, counts, note, quote } from "./releases.js";
 
-const REPLAY_DAY = "2026-10-29"; // the day `signaldesk board-label` labels by default
+// The public demo (`make demo`) is the replay and its company pages, read from one saved file: no server.
+const DEMO = import.meta.env.MODE === "demo";
+const SOURCE = "https://github.com/Vartika222/SignalDesk";
+const companyLink = (ticker) => (DEMO ? `?company=${encodeURIComponent(ticker)}` : `/company/${encodeURIComponent(ticker)}`);
 const et = (iso, options) => new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", ...options }).format(new Date(iso));
 const clock = (iso) => et(iso, { hour: "2-digit", minute: "2-digit" });
 const dayOf = (iso) => et(iso, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+
+async function getJSON(url) {
+  if (DEMO) {
+    const saved = await (await fetch("data.json")).json();
+    const releases = url.startsWith("/api/board") ? saved.day : saved.companies[decodeURIComponent(url.split("/").pop())];
+    if (!releases) throw new Error("this company is not in the demo");
+    return { releases };
+  }
+  const res = await fetch(url);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
 
 /** Fetch JSON, again every `every` ms if given. Keeps the last good data when a refresh fails. */
 function useJSON(url, every) {
@@ -15,9 +32,7 @@ function useJSON(url, every) {
     let stop = false, timer;
     const load = async () => {
       try {
-        const res = await fetch(url);
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error);
+        const data = await getJSON(url);
         if (!stop) setState({ data, error: null });
       } catch (e) {
         if (!stop) setState((s) => ({ ...s, error: e.message }));
@@ -37,9 +52,11 @@ function Page({ overline, title, lede, current, children }) {
     <>
       <section className="band"><div className="wrap narrow">
         <header className="topbar">
-          <a className="wordmark" href="/">Signal Desk</a>
+          <a className="wordmark" href={DEMO ? "./" : "/"}>Signal Desk</a>
           <nav className="pill-nav" aria-label="Pages">
-            {link("/live", "Live")}{link("/replay", "Replay")}{link("/ask", "Ask")}
+            {DEMO
+              ? <><a href="./" aria-current={current === "/replay" ? "page" : undefined}>Replay</a><a href={SOURCE}>How it’s built</a></>
+              : <>{link("/live", "Live")}{link("/replay", "Replay")}{link("/ask", "Ask")}</>}
           </nav>
         </header>
         <section className="intro">
@@ -51,6 +68,7 @@ function Page({ overline, title, lede, current, children }) {
       <main className="wrap narrow board">{children}</main>
       <div className="wrap narrow"><footer className="site">
         <span>Research only, not investment advice.</span>
+        {DEMO && <span>Saved results from {dayOf(`${REPLAY_DAY}T12:00:00Z`)}, not live data</span>}
       </footer></div>
     </>
   );
@@ -63,7 +81,7 @@ function Release({ r, when, showCompany = true }) {
       <div className="release-top">
         <time dateTime={r.accepted_at}>{when(r.accepted_at)}</time>
         {showCompany && (r.ticker
-          ? <a className="who" href={`/company/${r.ticker}`}><b>{r.ticker}</b> {r.company}</a>
+          ? <a className="who" href={companyLink(r.ticker)}><b>{r.ticker}</b> {r.company}</a>
           : <span className="who">{r.company}</span>)}
         {label && <span className={`badge ${label.badge}`}>{label.text}</span>}
       </div>
@@ -137,8 +155,8 @@ function Replay() {
   }, [playing, done, n]);
   const shown = arrived(all, n);
   return (
-    <Page current="/replay" overline={`Replay · ${dayOf(`${REPLAY_DAY}T12:00:00Z`)}`} title="The busiest earnings day of 2026"
-      lede="One filing a second, in the order the SEC received them. Labels were made afterwards; live, each one takes longer.">
+    <Page current="/replay" overline={`Replay · ${dayOf(`${REPLAY_DAY}T12:00:00Z`)}`} title="Who just changed their forecast?"
+      lede={`On 2026’s busiest earnings day, ${all.length || "dozens of"} big US companies reported results. Signal Desk reads each report and shows who raised or lowered their forecast, with the sentence that says so.`}>
       <Problem error={error} />
       {!data && !error && <Loading />}
       {data && <>
@@ -151,6 +169,7 @@ function Replay() {
           <span className="clock">{shown.length ? `${clock(shown[0].accepted_at)} ET` : "–"}</span>
           <span className="muted">{n} of {all.length}</span>
         </div>
+        <p className="muted explain">Sped up to one report a second, in the order the SEC received them. The labels were made afterwards.</p>
         <Board releases={shown} when={(t) => `${clock(t)} ET`} empty="Press play." />
       </>}
     </Page>
@@ -169,7 +188,9 @@ function Company({ ticker }) {
   );
 }
 
-const [, page, arg] = location.pathname.split("/");
+const [, page, arg] = DEMO
+  ? ["", new URLSearchParams(location.search).has("company") ? "company" : "replay", new URLSearchParams(location.search).get("company")]
+  : location.pathname.split("/").map(decodeURIComponent);
 createRoot(document.getElementById("root")).render(
-  page === "company" ? <Company ticker={decodeURIComponent(arg)} /> : page === "replay" ? <Replay /> : <Live />,
+  page === "company" ? <Company ticker={arg} /> : page === "replay" ? <Replay /> : <Live />,
 );
