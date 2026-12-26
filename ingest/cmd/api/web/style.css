@@ -40,6 +40,8 @@ code { font-size: 0.9em; background: var(--color-warm); border: 1px solid var(--
 .pill-nav a:hover { color: var(--color-ink); }
 .pill-nav a[aria-current="page"] { color: var(--color-ink); font-weight: 600; border-bottom-color: var(--color-ink); }
 
+@media (max-width: 480px) { .topbar { flex-wrap: wrap; row-gap: 4px; } .pill-nav { margin-left: -12px; } }
+
 /* ---------- Type: bold, tightly tracked display voice ---------- */
 .overline { font-size: 14px; font-weight: 600; color: var(--color-slate); margin: 0 0 12px; }
 .h-display { font-weight: 700; font-size: clamp(44px, 7vw, 84px); line-height: 1; letter-spacing: -0.05em; margin: 0; }

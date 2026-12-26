@@ -1,0 +1,32 @@
+/* Only what the shared /style.css does not have. */
+.intro { padding: 40px 0 0; }
+.intro .lede { margin: 16px 0 0; }
+.board { padding-top: 32px; padding-bottom: 64px; }
+
+.status { display: flex; align-items: baseline; gap: 10px; margin: 0 0 20px; color: var(--color-slate); }
+.status::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--color-fog); }
+.status.on::before { background: var(--color-teal); }
+
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.filters button { font: 500 15px var(--font-sans); color: var(--color-steel); background: var(--color-paper); border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius); padding: 10px 14px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.filters button:hover { border-color: var(--color-ink); }
+.filters button[aria-pressed="true"] { background: var(--color-graphite); border-color: var(--color-graphite); color: var(--color-paper); }
+
+.releases { list-style: none; margin: 0; padding: 0; }
+.release { padding: 16px 0; border-top: 1px solid var(--color-border); }
+.release-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.release-top .badge { margin-left: auto; font-size: 15px; }
+.release time { font-size: 14px; color: var(--color-ash); font-variant-numeric: tabular-nums; }
+.who { color: var(--color-ink); font-size: 18px; text-decoration: none; }
+a.who:hover { text-decoration: underline; }
+.release blockquote { font-size: 17px; margin-top: 12px; }
+.release .meta { margin-bottom: 0; }
+.explain { font-size: 14px; margin: 0 0 20px; }
+
+.player { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 16px; padding: 14px 0; margin-bottom: 12px; background: var(--color-paper); }
+.player input { flex: 1; min-width: 60px; padding: 0; border: 0; accent-color: var(--color-graphite); }
+.player .btn { min-width: 104px; justify-content: center; }
+.clock { font-weight: 700; font-size: 22px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.player .muted { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 560px) { .player .muted { display: none; } .player { gap: 10px; } }

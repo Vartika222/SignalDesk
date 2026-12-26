@@ -250,6 +250,15 @@ def watch_labels_cmd(once: bool = typer.Option(False, help="stop when nothing is
             time.sleep(30)
 
 
+@app.command("board-label")
+def board_label_cmd(day: datetime = typer.Option("2026-10-29", formats=["%Y-%m-%d"], help="US day to replay")):
+    """Label one past day for the board's replay, and recent releases for its company pages (resumes)."""
+    from signaldesk import clarity
+
+    with db.connect() as conn:
+        typer.echo(f"labelled {clarity.label_board(conn, day.date())} releases")
+
+
 @app.command("alert-test-label")
 def alert_test_label_cmd(pool: str = typer.Argument(help="2026 or older"),
                          skip: int = typer.Option(0, help="releases an earlier run already went through")):

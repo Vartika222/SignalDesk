@@ -7,20 +7,16 @@ import (
 	"math/rand"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"signaldesk/ingest/internal/edgar"
 	"signaldesk/ingest/internal/store"
+	"signaldesk/ingest/internal/testdb"
 )
 
 // fakeSEC publishes earnings 8-Ks over time. Its feed is so short that filings fall off the end while
@@ -127,51 +123,9 @@ const (
 	crashFilings   = 40
 )
 
-// testDB creates an empty database with the real schema and drops it afterwards.
-func testDB(t *testing.T) (*pgx.Conn, string) {
-	admin := os.Getenv("DATABASE_URL")
-	if admin == "" {
-		t.Skip("DATABASE_URL is not set")
-	}
-	ctx := context.Background()
-	ac, err := pgx.Connect(ctx, admin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := fmt.Sprintf("signaldesk_watch_%d_%d", os.Getpid(), time.Now().UnixNano())
-	if _, err := ac.Exec(ctx, "CREATE DATABASE "+name); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = ac.Exec(ctx, "DROP DATABASE "+name+" WITH (FORCE)")
-		ac.Close(ctx)
-	})
-	u, err := url.Parse(admin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	u.Path = "/" + name
-	db, err := pgx.Connect(ctx, u.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	files, _ := filepath.Glob("../../../db/migrations/*.sql")
-	sort.Strings(files)
-	for _, f := range files {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := db.Exec(ctx, string(b)); err != nil {
-			t.Fatalf("%s: %v", f, err)
-		}
-	}
-	return db, u.String()
-}
-
 // The promise: kill -9 the watcher as often as you like, and every filing is stored exactly once.
 func TestWatcherSurvivesBeingKilled(t *testing.T) {
-	db, dbURL := testDB(t)
+	db, dbURL := testdb.New(t)
 	ctx := context.Background()
 	defer db.Close(ctx)
 	seed := time.Now().UnixNano()

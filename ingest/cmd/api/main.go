@@ -1,4 +1,4 @@
-// Command api serves the Signal Desk ask page and grading page, and forwards questions to the
+// Command api serves the live board, the ask page and the grading page, and forwards questions to the
 // Python answer worker (`uv run signaldesk worker`), which holds the search models and the LLM.
 package main
 
@@ -184,6 +184,12 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /ask", page("ask.html"))
 	mux.HandleFunc("GET /style.css", page("style.css"))
 	mux.HandleFunc("GET /grade", page("grade.html"))
+	for _, path := range []string{"GET /live", "GET /replay", "GET /company/{ticker}"} {
+		mux.HandleFunc(path, page("board/index.html")) // the React app, built from board/ by `make api`
+	}
+	mux.Handle("GET /board/assets/", http.FileServerFS(web))
+	mux.HandleFunc("GET /api/board", s.board)
+	mux.HandleFunc("GET /api/company/{ticker}", s.company)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]bool{"ok": true}) })
 	mux.HandleFunc("POST /api/ask", s.ask)
 	mux.HandleFunc("GET /api/companies", s.companies)

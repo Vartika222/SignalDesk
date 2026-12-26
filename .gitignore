@@ -10,5 +10,7 @@ data/
 reports/*.ipynb
 models/
 bin/
+node_modules/
+ingest/cmd/api/web/board/
 .DS_Store
 logs/

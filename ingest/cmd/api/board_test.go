@@ -1,0 +1,86 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"signaldesk/ingest/internal/testdb"
+)
+
+func TestLabelVersionMatchesTheLabeller(t *testing.T) {
+	src, err := os.ReadFile("../../../src/signaldesk/clarity.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), `VERSION = "`+labelVersion+`"`) {
+		t.Fatalf("clarity.py no longer labels as %s: update labelVersion", labelVersion)
+	}
+}
+
+func TestBoard(t *testing.T) {
+	db, url := testdb.New(t)
+	ctx := context.Background()
+	if _, err := db.Exec(ctx, `
+		INSERT INTO companies (id, cik, ticker, name) VALUES (1, '01', 'AAA', 'Aaa Inc'), (2, '02', 'BBB', 'Bbb Inc');
+		INSERT INTO documents (id, company_id, accession_no, form, doc_kind, file_name, source_url, filed_date,
+			accepted_at, published_at, content_hash, raw_path, raw_bytes)
+		SELECT id, co, acc, '8-K', 'ex99_1', 'x', 'https://www.sec.gov/x', '2026-10-29', at, at, acc, 'x', 1
+		FROM (VALUES (1, 1, 'a-1', '2026-10-29 04:00:00+00'::timestamptz), -- midnight in New York: in
+			(2, 2, 'b-1', '2026-10-30 03:59:59+00'), -- a second before the next midnight: in
+			(3, 2, 'b-2', '2026-10-30 04:00:00+00')) v(id, co, acc, at); -- the next day: out
+		INSERT INTO signals (document_id, kind, extractor, value, quote, quote_check, published_at) VALUES
+			(1, 'guidance_direction', 'live-v2/m', 'raised', 'We raise.', 'exact', now()),
+			(2, 'guidance_direction', 'live-v1/m', 'lowered', 'Old rule.', 'exact', now());
+		INSERT INTO filings (accession_no, cik, company, items, filed_date, accepted_at, first_seen_at, seen_by, live, status) VALUES
+			('a-1', '01', 'AAA', '2.02', '2026-10-29', '2026-10-29 04:00:00+00', '2026-10-29 04:00:30+00', 'feed', true, 'done'),
+			('c-1', '03', 'New Co', '2.02', '2026-10-29', '2026-10-29 05:00:00+00', '2026-10-29 06:00:00+00', 'sweep', false, 'queued'),
+			('d-1', '04', 'Not followed', '8.01', '2026-10-29', now(), now(), 'feed', true, 'ignored')`); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	s := &server{db: pool}
+
+	get := func(path string, code int) []release {
+		t.Helper()
+		w := httptest.NewRecorder()
+		s.routes().ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != code {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+		}
+		var out struct{ Releases []release }
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Releases
+	}
+
+	day := get("/api/board?day=2026-10-29", 200)
+	if len(day) != 2 || day[0].Accession != "b-1" || day[1].Accession != "a-1" {
+		t.Fatalf("one US day, newest first: %+v", day)
+	}
+	if day[0].Label != nil || day[1].Label == nil || *day[1].Label != "raised" {
+		t.Fatalf("only %s labels may show: %+v", labelVersion, day)
+	}
+	now := get("/api/board", 200)
+	if len(now) != 2 || now[0].Company != "New Co" || now[0].Ticker != nil || now[0].SecondsLag != nil {
+		t.Fatalf("live, newest first, unknown company kept: %+v", now)
+	}
+	if now[1].Label == nil || now[1].SecondsLag == nil || *now[1].SecondsLag != 30 {
+		t.Fatalf("live row: %+v", now[1])
+	}
+	if c := get("/api/company/BBB", 200); len(c) != 2 || c[0].Accession != "b-2" {
+		t.Fatalf("company: %+v", c)
+	}
+	get("/api/company/ZZZ", 404)
+	get("/api/board?day=yesterday", 400)
+}

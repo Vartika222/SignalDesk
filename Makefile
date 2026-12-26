@@ -2,7 +2,7 @@ SHELL := /bin/bash
 -include .env
 export
 
-.PHONY: up down migrate ingest-dev ingest-dry index watch watch-labels watch-report test test-fast test-go lint notebooks worker api grades
+.PHONY: up down migrate ingest-dev ingest-dry index watch watch-labels watch-report board board-label test test-fast test-go test-board lint notebooks worker api grades
 
 up:              ## start Postgres + pgvector and apply migrations
 	docker compose up -d --wait
@@ -43,13 +43,23 @@ watch-labels:    ## label what `make watch` stores: raised, lowered or not sure 
 watch-report:    ## how far behind the SEC the feed runs, and what the queue holds
 	docker compose exec -T db psql -U signaldesk -c "$$(cat db/watch_report.sql)"
 
-bin/api: ingest/go.mod $(wildcard ingest/cmd/api/*.go ingest/cmd/api/web/*)
+BOARD := ingest/cmd/api/web/board/index.html
+board: $(BOARD)  ## build the live board (React, needs Node); the Go server embeds it
+board/node_modules: board/package-lock.json
+	cd board && npm ci && touch node_modules
+$(BOARD): board/node_modules board/index.html board/vite.config.js $(wildcard board/src/*)
+	cd board && npm run build
+
+board-label:     ## label the replay day and the releases company pages show (needs Ollama; safe to stop)
+	uv run signaldesk board-label
+
+bin/api: ingest/go.mod $(BOARD) $(wildcard ingest/cmd/api/*.go ingest/cmd/api/web/*)
 	cd ingest && go build -o ../bin/api ./cmd/api
 
 worker:          ## answer worker (search models + local LLM), localhost:8001
 	uv run signaldesk worker
 
-api: bin/api     ## landing page on http://127.0.0.1:8080, ask on /ask, grading on /grade (run `make worker` too)
+api: bin/api     ## http://127.0.0.1:8080: board on /live, /replay, ask on /ask, grading on /grade (run `make worker` too)
 	./bin/api
 
 grades:          ## faithfulness / correctness from the grading sheet, with 95% CIs
@@ -58,7 +68,7 @@ grades:          ## faithfulness / correctness from the grading sheet, with 95% 
 index:           ## parse -> chunk (3 configs) -> embed (2 models)
 	uv run signaldesk index
 
-test: test-go    ## all tests
+test: test-go test-board ## all tests
 	uv run pytest -q
 
 test-fast:       ## unit tests without model downloads
@@ -66,6 +76,9 @@ test-fast:       ## unit tests without model downloads
 
 test-go:
 	cd ingest && go vet ./... && go test ./...
+
+test-board: board/node_modules
+	cd board && npm test
 
 lint:
 	uv run ruff check src tests notebooks

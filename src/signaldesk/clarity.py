@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import date
 
 import psycopg
 
@@ -300,3 +301,29 @@ def label_filings(conn: psycopg.Connection, *, backend: Backend | None = None) -
         log.info("%s: %s", row[2], label)
         n += 1
     return n
+
+
+def label_board(conn: psycopg.Connection, day: date, *, backend: Backend | None = None) -> int:
+    """Label what the board shows besides live filings: every release from one past US day (the replay), and
+    the last 8 releases of each company on the board (its page). Skips what already has a label."""
+    b = backend or default_backend()
+    rows = conn.execute(
+        """WITH releases AS (
+             SELECT id, company_id, raw_path, published_at,
+                    (published_at AT TIME ZONE 'America/New_York')::date = %(day)s AS replay,
+                    row_number() OVER (PARTITION BY company_id ORDER BY published_at DESC) AS age
+             FROM documents WHERE form = '8-K' AND doc_kind = 'ex99_1'),
+           shown AS (
+             SELECT company_id FROM releases WHERE replay
+             UNION SELECT d.company_id FROM filings f JOIN documents d USING (accession_no))
+           SELECT id, raw_path FROM releases r
+           WHERE (replay OR (age <= 8 AND company_id IN (SELECT company_id FROM shown)))
+             AND NOT EXISTS (SELECT 1 FROM signals s WHERE s.document_id = r.id AND s.kind = %(kind)s
+                             AND s.extractor = %(extractor)s)
+           ORDER BY replay DESC, published_at DESC""",
+        {"day": day, "kind": KIND, "extractor": extractor(b)}).fetchall()
+    for n, (doc_id, raw_path) in enumerate(rows, 1):
+        save_alert(conn, doc_id, (settings.data_dir / raw_path).read_bytes(), backend=b)
+        if n % 25 == 0:
+            log.info("%d/%d releases", n, len(rows))
+    return len(rows)
