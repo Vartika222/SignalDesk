@@ -103,7 +103,8 @@ src/signaldesk/
   search.py      the full pipeline: filter → hybrid → RRF → cross-encoder rerank
   answer.py      answers from retrieved passages only, as JSON claims with quotes
   verify.py      hand-written quote verifier; unverified claims are dropped, not shown
-  llm.py         cached model calls: local Ollama (qwen2.5:7b) or Claude (budgeted, refusal fallback)
+  passages.py    a passage as numbered lines, with table rows written out with their column names
+  llm.py         cached model calls: local Ollama (qwen2.5:7b for labels, gemma4:12b for answers) or Claude (budgeted, refusal fallback)
   evaluation.py  quote-span gold, recall@k / MRR / nDCG, bootstrap CIs
   guidance.py    guidance direction (raised, lowered, ...) from releases, with a checked quote
   clarity.py     live labels: clear wording and the model must agree, else "not sure"
@@ -138,7 +139,7 @@ make notebooks              # executes notebooks into reports/
 ### Ask page and grading page
 
 ```bash
-ollama serve                # if it isn't already running (ollama pull qwen2.5:7b once)
+ollama serve                # if it isn't already running (once: ollama pull qwen2.5:7b, and gemma4:12b for Ask)
 make worker                 # terminal 1: answer worker on 127.0.0.1:8001 (loads models once)
 make api                    # terminal 2: http://127.0.0.1:8080 (landing), /ask and /grade
 make grades                 # faithfulness / correctness with 95% CIs from the graded sheet

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 import warnings
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from bs4 import BeautifulSoup, NavigableString, Tag, XMLParsedAsHTMLWarning
@@ -62,7 +63,90 @@ def _table_to_text(table: Tag) -> str:
     return "\n".join(lines)
 
 
-def html_to_text(raw: bytes | str) -> str:
+MARK = "\ue000"  # private-use character: separates a table row from its written-out form while aligning them
+RE_FIGURE = re.compile(r"[-+$€£(]*\s*\d[\d,.]*\s*[)%]*|[—–-]|N/?M", re.I)
+RE_YEAR = re.compile(r"(?:19|20)\d\d")
+
+
+def _span(cell: Tag, name: str) -> int:
+    value = str(cell.get(name) or 1)
+    return min(int(value), 1000) if value.isdigit() and int(value) else 1
+
+
+def _grid(table: Tag) -> Iterator[tuple[list[str], list[tuple[int, int, str]]]]:
+    """Each non-empty row as (names, cells): cells are (first column, last column, text) with the $ ( ) %
+    fragments merged, and names come from cells of earlier rows that still span this one."""
+    held: dict[int, tuple[int, int, str]] = {}  # first column → (width, rows still to cover, text)
+    for tr in table.find_all("tr"):
+        names: list[str] = []
+        cells: list[tuple[int, int, str]] = []
+        still: dict[int, tuple[int, int, str]] = {}
+        col = 0
+        for td in [*tr.find_all(["td", "th"]), None]:
+            while col in held:
+                width, rows, text = held.pop(col)
+                if text and not RE_FIGURE.fullmatch(text):
+                    names.append(text)
+                if rows > 1:
+                    still[col] = (width, rows - 1, text)
+                col += width
+            if td is None:
+                break
+            width, rows, text = _span(td, "colspan"), _span(td, "rowspan"), _cell_text(td)
+            if rows > 1:
+                still[col] = (width, rows - 1, text)
+            if text:
+                if cells and (text in {")", "%", ")%", "%)"} or cells[-1][2] in {"$", "(", "($", "$("}):
+                    cells[-1] = (cells[-1][0], col + width - 1, cells[-1][2] + text)
+                else:
+                    cells.append((col, col + width - 1, text))
+            col += width
+        held = still
+        if cells:
+            yield names, cells
+
+
+RE_CORNER = re.compile(r"\b(?:ended|months|as of)\b", re.I)  # a period in the top left corner covers the table
+
+
+def _label_rows(table: Tag) -> list[str]:
+    """Each non-empty row written out with its group and column names:
+    'Net sales: U.S. - 2026: $167,746; 2025: $151,790', or '' where that isn't safe."""
+    out: list[str] = []
+    headers: list[tuple[int, int, str]] = []
+    group, in_header = "", True
+    for above, cells in _grid(table):
+        values = [c for c in cells if RE_FIGURE.fullmatch(c[2]) and not RE_YEAR.fullmatch(c[2])]
+        if not values:
+            first, last, text = cells[0]
+            title = in_header and last > 2  # a wide cell above the first figures is a column header
+            if len(cells) == 1 and first == 0 and not title and not RE_YEAR.fullmatch(text):
+                group = text.rstrip(":")  # "Net sales:" names the rows under it
+            else:
+                if not in_header:
+                    headers, group = [], ""  # a second header block starts a new part of the table
+                headers += cells
+                in_header = True
+            out.append("")
+            continue
+        in_header = False
+        # Column 0 usually holds row names, so what is above it only names a figure that is itself there.
+        columns = [" ".join(h for x, y, h in headers if x <= b and y >= a and (x > 0 or a == 0))
+                   for a, b, _ in values]
+        if not any(columns) or len(set(columns)) < len(columns):  # no names, or two figures share one
+            out.append("")
+            continue
+        name = " ".join(above + [c[2] for c in cells if c not in values])
+        period = next((h.rstrip(",") for x, _, h in headers if x == 0 and RE_CORNER.search(h)), "")
+        if period and period not in name:
+            name += f" ({period})"
+        figures = "; ".join(f"{c}: {v[2]}" if c else v[2] for c, v in zip(columns, values, strict=True))
+        out.append(f"{group + ': ' if group else ''}{name} - {figures}")
+    return out
+
+
+def html_to_text(raw: bytes | str, *, mark_rows: bool = False) -> str:
+    """mark_rows appends MARK + the written-out form to each table row (see `row_labels`)."""
     soup = BeautifulSoup(raw, "lxml")
     for t in soup(["script", "style", "head", "title", "noscript"]):
         t.decompose()
@@ -76,6 +160,9 @@ def html_to_text(raw: bytes | str) -> str:
         if table.find_parent("table") is not None:
             continue
         rendered = _table_to_text(table)
+        if mark_rows and rendered:
+            rows = zip(rendered.split("\n"), _label_rows(table), strict=True)
+            rendered = "\n".join(f"{row}{MARK}{label}" if label else row for row, label in rows)
         table.replace_with(NavigableString(f"\n\n{rendered}\n\n" if rendered else "\n"))
 
     for tag in soup.find_all(BLOCK_TAGS):
@@ -268,6 +355,26 @@ def sectionize_10q(text: str) -> list[Section]:
             chosen[key] = pos
             last = TENQ_ORDER.index(key)
     return _split(text, [(p, *TENQ_ITEMS[k]) for k, p in chosen.items()], toc)
+
+
+def row_labels(raw: bytes, sections: list[str]) -> list[dict[int, str]]:
+    """For each section text, {offset of a table row: the row with its group and column names}."""
+    lines, labels, pos = [], {}, 0
+    for line in html_to_text(raw, mark_rows=True).split("\n"):
+        row, _, label = line.partition(MARK)
+        if label:
+            labels[pos] = label
+        lines.append(row)
+        pos += len(row) + 1
+    text = "\n".join(lines)
+    out, start = [], 0
+    for section in sections:
+        at = text.find(section, start)
+        if at < 0:
+            raise ValueError("a section's text is not in its filing: was it parsed by another version?")
+        out.append({p - at: label for p, label in labels.items() if at <= p < at + len(section)})
+        start = at + len(section)
+    return out
 
 
 RE_OUTLOOK = re.compile(

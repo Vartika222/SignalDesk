@@ -5,6 +5,7 @@ Each step is idempotent: it only processes rows that don't yet have output for t
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Iterable
 
@@ -13,7 +14,7 @@ import psycopg
 from signaldesk.chunk import CHUNKERS, chunk_text
 from signaldesk.config import settings
 from signaldesk.embed import MODELS, embed_passages, passage_input
-from signaldesk.parse import PARSER_VERSION, parse_document
+from signaldesk.parse import PARSER_VERSION, parse_document, row_labels
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +39,21 @@ def parse_documents(conn: psycopg.Connection, parser: str = PARSER_VERSION) -> i
                 [(doc_id, parser, s.section, s.title, i, s.text) for i, s in enumerate(sections)],
             )
         log.info("parsed document %s (%s): %d sections", doc_id, form, len(sections))
+    return len(docs)
+
+
+def label_rows(conn: psycopg.Connection) -> int:
+    """Write out table rows with their column names, for sections that don't have that yet."""
+    docs = conn.execute(
+        """SELECT d.id, d.raw_path, array_agg(s.id ORDER BY s.ordinal), array_agg(s.text ORDER BY s.ordinal)
+           FROM sections s JOIN documents d ON d.id = s.document_id
+           WHERE s.row_labels IS NULL GROUP BY d.id ORDER BY d.id""").fetchall()
+    for doc_id, raw_path, ids, texts in docs:
+        labels = row_labels((settings.data_dir / raw_path).read_bytes(), texts)
+        with conn.transaction(), conn.cursor() as cur:
+            cur.executemany("UPDATE sections SET row_labels = %s WHERE id = %s",
+                            [(json.dumps(x), i) for i, x in zip(ids, labels, strict=True)])
+        log.info("document %s: %d table rows named", doc_id, sum(map(len, labels)))
     return len(docs)
 
 

@@ -95,7 +95,7 @@ def serve(host: str, port: int, cfg) -> None:
     with db.connect() as conn:
         search(conn, "warm up", cfg.but(k=1))
     from signaldesk import llm
-    llm.default_backend().preload()  # so the first question isn't a cold start
+    llm.answer_backend().preload()  # so the first question isn't a cold start
     # Single-threaded on purpose: one local model, one question at a time.
     log.info("answer worker on http://%s:%d", host, port)
     HTTPServer((host, port), handler(cfg)).serve_forever()

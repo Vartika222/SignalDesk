@@ -145,3 +145,27 @@ def test_bare_extension_stops_at_titled_body_heading():
             "Part I\nItem 1. Business.\nWe are a bank.\n" + "b\n" * 400 + "Item 1A. Risk Factors.\nRisky.\n")
     by = {s.section: s.text for s in sectionize(text, "10-K")}
     assert by["business"].startswith("Item 1. Business.")
+
+
+def test_row_labels_name_each_figure_and_leave_the_text_alone():
+    from signaldesk.parse import row_labels
+
+    raw = (b"<p>Revenue by region</p><table>"
+           b"<tr><td></td><td colspan=4>Three Months Ended June 30,</td></tr>"
+           b"<tr><td>(in millions)</td><td colspan=2>2026</td><td colspan=2>2025</td></tr>"
+           b"<tr><td>Net sales:</td></tr>"
+           b"<tr><td>U.S.</td><td>$</td><td>167</td><td>$</td><td>151</td></tr>"
+           b"<tr><td rowspan=2>China</td><td>(</td><td>82)</td><td colspan=2>64</td></tr>"
+           b"<tr><td colspan=2>1</td><td colspan=2>2</td></tr></table>"
+           b"<table><tr><td>Six months ended June 30,</td><td>Bank</td><td>Cards</td></tr>"
+           b"<tr><td>Net income</td><td>7</td><td>8</td></tr></table>"
+           b"<table><tr><td>No header</td><td>5</td></tr></table>")
+    text = html_to_text(raw)
+    [labels] = row_labels(raw, [text])
+    period = "Three Months Ended June 30,"
+    assert {text[p:].split("\n")[0]: v for p, v in labels.items()} == {
+        "U.S. | $167 | $151": f"Net sales: U.S. - {period} 2026: $167; {period} 2025: $151",
+        "China | (82) | 64": f"Net sales: China - {period} 2026: (82); {period} 2025: 64",
+        "1 | 2": f"Net sales: China - {period} 2026: 1; {period} 2025: 2",
+        "Net income | 7 | 8": "Net income (Six months ended June 30) - Bank: 7; Cards: 8",
+    }

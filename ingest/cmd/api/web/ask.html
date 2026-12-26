@@ -101,7 +101,7 @@ function render(a) {
     const src = p ? `${esc(p.ticker)} ${esc(p.form)} · ${esc(p.section)} · ${p.published_at.slice(0, 10)}` : esc(c.passage_id);
     return `<div class="claim" style="--i:${i}"><span class="tick ${c.ok ? "ok" : "no"}" aria-label="${c.ok ? "verified" : "not verified"}">${c.ok ? "✓" : "✗"}</span>
       <div>${esc(c.text)}<blockquote>“${esc(c.quote)}”</blockquote>
-      <div class="meta">${esc(c.passage_id)} · ${src} · ${c.ok ? "quote found in filing" : "quote not found: dropped"}</div></div></div>`;
+      <div class="meta">${esc(c.passage_id)} · ${src} · ${c.ok ? "quote found in filing" : "doesn’t match this line: dropped"}</div></div></div>`;
   }).join("");
   const quotes = a.claims.filter((c) => c.ok).map((c) => c.quote);
   const passages = a.passages.map((p) => `<details class="passage"><summary>${esc(p.id)} · ${esc(p.ticker)} ${esc(p.form)} · ${esc(p.section)} · published ${p.published_at.slice(0, 10)}</summary>

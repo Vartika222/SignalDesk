@@ -38,6 +38,7 @@ def parse():
     """Parse raw documents into sections."""
     with db.connect() as conn:
         typer.echo(f"parsed {pipeline.parse_documents(conn)} documents")
+        pipeline.label_rows(conn)
 
 
 @app.command()
@@ -65,6 +66,7 @@ def index():
     """parse → chunk (all configs) → embed (all models)."""
     with db.connect() as conn:
         pipeline.parse_documents(conn)
+        pipeline.label_rows(conn)
         for c in CHUNKERS:
             pipeline.chunk_sections(conn, c)
             for m in MODELS:

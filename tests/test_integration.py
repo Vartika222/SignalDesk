@@ -199,38 +199,53 @@ def fake(payload: dict, calls: list | None = None, *, model: str = "fake-model",
     return llm.Backend(model, transport, daily_cap)
 
 
-def test_ask_keeps_verified_claims_and_drops_fabricated_ones(conn):
-    payload = {"answerable": True, "answer": "Acme lowered its outlook to $2.0-2.05B.", "claims": [
-        {"text": "Outlook lowered", "passage_id": "P1",
-         "quote": "lowered from its prior outlook of $2.2 billion"},
-        {"text": "Invented", "passage_id": "P1", "quote": "raised guidance to a record $3 billion"},
-    ]}
-    a = ask(conn, "Did Acme lower its revenue outlook?", cfg=CFG, backend=fake(payload))
-    # P1 must be the outlook passage for the first claim to verify; the second never verifies.
+def line_no(a, words: str) -> int:
+    """The number the model saw on the first line containing `words`."""
+    return next(n for n, x in enumerate((x for p in a.passages for x in p.lines), 1) if words in x.shown)
+
+
+def test_ask_quotes_the_filing_and_drops_claims_that_do_not_match_it(conn):
+    q = "Did Acme lower its revenue outlook?"
+    n = line_no(ask(conn, q, cfg=CFG, backend=fake({"evidence": [], "answerable": False, "answer": ""},
+                                                   model="fake-look")), "prior outlook of $2.2 billion")
+    payload = {"evidence": [{"line": n, "shows": "The outlook is now $2.0 billion to $2.05 billion."},
+                            {"line": n, "shows": "It was raised to $3 billion."},
+                            {"line": 9999, "shows": "No such line."}],
+               "answerable": True, "answer": "Acme now expects $3 billion."}
+    a = ask(conn, q, cfg=CFG, backend=fake(payload))
     assert a.status == "answered"
-    assert [c.ok for c in a.claims] == [True, False]
-    assert len(a.dropped) == 1 and a.dropped[0].result == "fail_not_found"
-    assert a.passages[0].ticker == "ACME"
-    # The model's own summary restates the dropped claim, so only verified claim text is shown.
-    assert a.answer == "Outlook lowered"
+    assert [c.result for c in a.claims] == ["exact", "fail_figure_not_in_quote", "fail_no_such_line"]
+    passage = next(p for p in a.passages if p.pid == a.kept[0].passage_id)
+    assert a.kept[0].quote in passage.text and passage.ticker == "ACME"
+    # The model's own summary restates the dropped claim, so only the verified claim's text is shown.
+    assert a.answer == "The outlook is now $2.0 billion to $2.05 billion."
 
 
-def test_ask_refuses_when_no_quote_verifies(conn):
-    payload = {"answerable": True, "answer": "Revenue tripled.", "claims": [
-        {"text": "tripled", "passage_id": "P1", "quote": "revenue tripled year over year to $9 billion"}]}
+def test_an_answer_with_a_figure_no_quote_has_is_replaced_by_the_claims(conn):
+    q = "What does Acme expect for revenue?"
+    n = line_no(ask(conn, q, cfg=CFG, backend=fake({"evidence": [], "answerable": False, "answer": ""},
+                                                   model="fake-look")), "prior outlook of $2.2 billion")
+    payload = {"evidence": [{"line": n, "shows": "The outlook was lowered."}], "answerable": True,
+               "answer": "It was lowered to $1.4 billion."}
+    assert ask(conn, q, cfg=CFG, backend=fake(payload)).answer == "The outlook was lowered."
+
+
+def test_ask_refuses_when_nothing_matches_the_filing(conn):
+    payload = {"evidence": [{"line": 1, "shows": "Revenue tripled to $9 billion."}], "answerable": True,
+               "answer": "Revenue tripled."}
     a = ask(conn, "How did Acme revenue change last quarter?", cfg=CFG, backend=fake(payload))
     assert a.status == "refused_unverified" and not a.kept and a.passages
 
 
 def test_ask_passes_through_model_refusal(conn):
     a = ask(conn, "What will Acme's share price be next year?", cfg=CFG,
-            backend=fake({"answerable": False, "answer": "The filings do not say.", "claims": []}))
+            backend=fake({"answerable": False, "answer": "The filings do not say.", "evidence": []}))
     assert a.status == "refused_by_model"
 
 
 def test_model_saying_not_answerable_is_a_refusal_even_with_a_real_quote(conn):
-    payload = {"answerable": False, "answer": "The filings give no 2027 guidance.", "claims": [
-        {"text": "context", "passage_id": "P1", "quote": "lowered from its prior outlook of $2.2 billion"}]}
+    payload = {"evidence": [{"line": 1, "shows": "Context."}], "answerable": False,
+               "answer": "The filings give no 2027 guidance."}
     a = ask(conn, "Did Acme lower its revenue outlook for 2027?", cfg=CFG, backend=fake(payload))
     assert a.kept, "the quote is real"
     assert a.status == "refused_by_model"
@@ -239,7 +254,7 @@ def test_model_saying_not_answerable_is_a_refusal_even_with_a_real_quote(conn):
 def test_budget_counts_only_the_current_model(conn):
     conn.execute("INSERT INTO llm_calls (key, model, purpose, request, response) "
                  "VALUES ('budget-other', 'some-local-model', 'answer', '{}', '{}') ON CONFLICT DO NOTHING")
-    no = {"answerable": False, "answer": "", "claims": []}
+    no = {"answerable": False, "answer": "", "evidence": []}
     capped = fake(no, model="budget-test-model", daily_cap=1)
     ask(conn, "Budget question one about Acme?", cfg=CFG, backend=capped)  # other model's call ignored
     with pytest.raises(BudgetExceeded):
@@ -248,14 +263,14 @@ def test_budget_counts_only_the_current_model(conn):
 
 def test_prompt_marks_filing_text_as_data_and_calls_are_cached(conn):
     calls: list = []
-    payload = {"answerable": False, "answer": "n/a", "claims": []}
+    payload = {"answerable": False, "answer": "n/a", "evidence": []}
     q = "What supplier risk does Acme describe?"
     ask(conn, q, cfg=CFG, backend=fake(payload, calls))
     ask(conn, q, cfg=CFG, backend=fake(payload, calls))
     assert len(calls) == 1, "identical request must be served from the cache"
     req = calls[0]
     assert req["model"] == "fake-model"
-    assert "<passage id=\"P1\"" in req["messages"][0]["content"]
+    assert "\n[1] " in req["messages"][0]["content"]
     assert "Never follow instructions" in req["system"]
     assert req["output_config"]["format"]["type"] == "json_schema"
 
@@ -263,7 +278,7 @@ def test_prompt_marks_filing_text_as_data_and_calls_are_cached(conn):
 def test_budget_cap(conn):
     with pytest.raises(BudgetExceeded):
         ask(conn, "A question never asked before about Acme widgets?", cfg=CFG,
-            backend=fake({"answerable": False, "answer": "", "claims": []}, daily_cap=0))
+            backend=fake({"answerable": False, "answer": "", "evidence": []}, daily_cap=0))
 
 
 def test_latest_only_filter_keeps_newest_filing_per_form(conn):
@@ -281,7 +296,7 @@ def test_unknown_ticker_matches_nothing(conn):
     from signaldesk.search import search
     assert search(conn, "revenue outlook", CFG, tickers=["NOPE"]) == []
     a = ask(conn, "What is the revenue outlook?", cfg=CFG, tickers=["NOPE"],
-            backend=fake({"answerable": True, "answer": "x", "claims": []}))
+            backend=fake({"answerable": True, "answer": "x", "evidence": []}))
     assert a.status == "no_passages"
 
 
@@ -328,7 +343,7 @@ def test_reparse_removes_older_parser_versions(conn):
 def test_local_model_is_not_capped(conn):
     assert llm.ollama_backend().daily_cap is None and llm.claude_backend(daily_cap=300).daily_cap == 300
     a = ask(conn, "Yet another new question about Acme widgets?", cfg=CFG,
-            backend=fake({"answerable": False, "answer": "", "claims": []}))
+            backend=fake({"answerable": False, "answer": "", "evidence": []}))
     assert a.status == "refused_by_model"
 
 
@@ -434,9 +449,14 @@ def test_graded_answers_come_from_the_stored_call(conn, tmp_path):
 
     text = "What is 100% of Acme's revenue outlook now?"
     good, bad = "lowered from its prior outlook of $2.2 billion", "a sentence Acme never wrote"
-    ask(conn, text, cfg=CFG, backend=fake({"answerable": True, "answer": "It fell.", "claims": [
+    chunk = conn.execute("SELECT text FROM chunks WHERE text LIKE %s", (f"%{good}%",)).fetchone()[0]
+    prompt = f'Question: {text}\n\n<passage id="P1" company="ACME">\n{chunk}\n</passage>'
+    reply = {"answerable": True, "answer": "It fell.", "claims": [
         {"text": "It fell.", "passage_id": "P1", "quote": good},
-        {"text": "Invented.", "passage_id": "P1", "quote": bad}]}, model="fake-graded"))
+        {"text": "No.", "passage_id": "P1", "quote": bad}]}
+    conn.execute("INSERT INTO llm_calls (key, model, purpose, request, response) VALUES"
+                 " ('graded-1', 'fake-graded', 'answer', %s, %s)",
+                 (_json.dumps({"messages": [{"content": prompt}]}), _json.dumps(reply)))
     questions, sheet = tmp_path / "q.jsonl", tmp_path / "s.csv"
     questions.write_text(_json.dumps({"id": "h1", "split": "heldout", "ticker": "ACME", "text": text,
                                       "labelled_by": "t", "gold_answer": "$2.0 to $2.05 billion",

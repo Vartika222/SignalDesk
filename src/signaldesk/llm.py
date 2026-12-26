@@ -27,7 +27,7 @@ import signaldesk.config  # noqa: F401  (loads .env before default_backend() rea
 
 log = logging.getLogger(__name__)
 
-# Five passages are ~3k tokens; Ollama's default context would silently cut them off.
+# Ollama's default context would silently cut long prompts off.
 OLLAMA_NUM_CTX = 8192
 
 
@@ -82,6 +82,17 @@ def default_backend() -> Backend:
                           int(env.get("SIGNALDESK_MAX_CALLS_PER_DAY", "300")))
 
 
+@functools.cache
+def answer_backend() -> Backend:
+    """The model that answers questions. Locally it can be a bigger one (SIGNALDESK_ANSWER_MODEL) than the one
+    that labels releases, whose accuracy was measured with that model and must not change."""
+    b, env = default_backend(), os.environ
+    if b.daily_cap is not None:
+        return b
+    return ollama_backend(env.get("SIGNALDESK_ANSWER_MODEL", "gemma4:12b"),
+                          env.get("OLLAMA_URL", "http://localhost:11434"))
+
+
 def _claude_transport(request: dict) -> tuple[str, str, int | None, int | None]:
     import anthropic
 
@@ -108,6 +119,7 @@ def _ollama_transport(request: dict, *, url: str) -> tuple[str, str, int | None,
         "messages": [{"role": "system", "content": request["system"]}, *request["messages"]],
         "format": request["output_config"]["format"]["schema"],
         "stream": False,
+        "think": False,  # gemma4 would think for minutes first; no effect on qwen2.5
         "keep_alive": "30m",  # stay loaded between questions; a cold load adds ~10 s
         "options": {"temperature": 0, "num_ctx": OLLAMA_NUM_CTX, "num_predict": request["max_tokens"]},
     }

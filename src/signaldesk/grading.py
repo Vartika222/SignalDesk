@@ -20,7 +20,8 @@ import psycopg
 from signaldesk.evaluation import bootstrap_ci, load_questions
 from signaldesk.verify import verify_claims
 
-RE_PASSAGE = re.compile(r'<passage id="(P\d+)"[^>]*>\n(.*?)\n</passage>', re.S)  # as answer.py writes them
+# How prompts looked when the first set was graded (13 Nov 2026).
+RE_PASSAGE = re.compile(r'<passage id="(P\d+)"[^>]*>\n(.*?)\n</passage>', re.S)
 GRADE_COLUMNS = ("faithful", "correct")
 _VALUES = {"faithful": {"1", "0", "na", ""}, "correct": {"1", "0", ""}}
 
