@@ -1,4 +1,5 @@
 // What every page shares.
+import { SUPABASE, accountsOn } from "./account.config.js";
 import { useEffect, useMemo, useState } from "react";
 import { Blocks, Pixel } from "./pixels.jsx";
 import { LABELS, REPLAY_DAY, merge } from "./releases.js";
@@ -52,9 +53,11 @@ export function useTape() {
   return { data, error: tape.error ?? live.error };
 }
 
+/** No link to accounts while they are switched off. */
+export const ACCOUNT = accountsOn(SUPABASE) ? { account: "Account" } : {};
 const NAV = DEMO
-  ? { terminal: "Terminal", answers: "Answers", account: "Account" }
-  : { terminal: "Terminal", ask: "Ask", account: "Account" };
+  ? { terminal: "Terminal", answers: "Answers", ...ACCOUNT }
+  : { terminal: "Terminal", ask: "Ask", ...ACCOUNT };
 /** The app has /terminal, the demo ?page=terminal. Asking needs the local model, so the demo links to saved answers. */
 export const pageLink = (name) => (DEMO ? `?page=${name === "ask" ? "answers" : name}` : `/${name}`);
 

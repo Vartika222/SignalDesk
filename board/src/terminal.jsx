@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pixel } from "./pixels.jsx";
 import { COMMANDS, LABELS, NOTABLE, age, away, byCompany, command, counts, dayText, detail, expected, feed, headline, isAbroad, isNews, isTrade, note, others, quote, role, trades as tradesIn, weekOf, weeks, weight } from "./releases.js";
-import { ABOUT, DEMO, Label, Loading, Problem, ThemeSwitch, clock, dayOf, pageLink, useTape } from "./ui.jsx";
+import { ABOUT, ACCOUNT, DEMO, Label, Loading, Problem, ThemeSwitch, clock, dayOf, pageLink, useTape } from "./ui.jsx";
 import { FollowButton, NotifySwitch, useAway, useFollows } from "./watch.jsx";
 
 const FILTERS = { all: "All", raised: "Raised", lowered: "Lowered", not_sure: "Not sure", news: "Announcements", trades: "Insider trades", abroad: "India", watch: "Watchlist" };
@@ -121,7 +121,7 @@ function Desk({ releases, events, updated, start, error }) {
           </datalist>
         </form>
         <Status updated={updated} rows={rows} />
-        <nav className="bar-links" aria-label="Pages"><a href={pageLink("ask")}>{DEMO ? "Answers" : "Ask"}</a><a href={pageLink("account")}>Account</a><a href={ABOUT}>About</a><ThemeSwitch /></nav>
+        <nav className="bar-links" aria-label="Pages"><a href={pageLink("ask")}>{DEMO ? "Answers" : "Ask"}</a>{ACCOUNT.account && <a href={pageLink("account")}>{ACCOUNT.account}</a>}<a href={ABOUT}>About</a><ThemeSwitch /></nav>
       </header>
       {(problem || error) && <p className="problem" role="alert">{problem || `Can’t refresh: ${error}`}</p>}
 
