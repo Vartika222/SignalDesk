@@ -44,7 +44,7 @@ const (
 
 func newWatcher(c *edgar.Client, st *store.Store, dataDir string, follow map[string]string) *watcher {
 	return &watcher{client: c, st: st, dataDir: dataDir, follow: follow, every: 10 * time.Second,
-		overlap: 15 * time.Minute, lease: 2 * time.Minute, retry: 30 * time.Second, workers: 3, started: time.Now()}
+		overlap: 15 * time.Minute, lease: 2 * time.Minute, retry: 30 * time.Second, workers: 8, started: time.Now()}
 }
 
 // run polls, sweeps and works the queue until ctx ends.
