@@ -1,23 +1,25 @@
 # Signal Desk
 
-Cited, point-in-time signals from SEC filings, with honest evaluation.
+A live monitor for S&P 500 company filings. It says who raised or cut their forecast, shows the exact sentence, and
+answers questions with quotes that code checks against the filing.
 
-Now being built into **Signal Desk Live**: when an S&P 500 company files its earnings, catch the filing
-within a minute, then say whether it raised or lowered its forecast, with the exact quote.
+**[Open the live terminal](https://vartika222.github.io/SignalDesk/?page=terminal)** · [What it does](https://vartika222.github.io/SignalDesk/) · [55 graded answers, mistakes included](https://vartika222.github.io/SignalDesk/?page=answers)
 
-**[Open the terminal](https://vartika222.github.io/SignalDesk/?page=terminal)** ([about it](https://vartika222.github.io/SignalDesk/)):
-S&P 500 earnings releases since January 2026 and who raised or cut their forecast, plus every company
-announcement and insider trade of the last 90 days, the news of five large Indian companies, a watchlist, what you
-missed since your last visit, and who probably reports next. The site also has version 1's 55 graded RAG answers, mistakes included.
+![The terminal: filter to raised forecasts, find Trane Technologies, see the sentence, watch the company, then see Amcor's cut](docs/img/terminal-demo.gif)
 
-Research only. Not investment advice.
+- **2,011 earnings releases** from 2026 labelled raised, lowered or not sure. Written rules and a local AI model must
+  agree before it makes a call.
+- **84% of answers correct** on 55 unseen questions, graded blind. The first version got 75% on the same questions; the
+  gap is [too small to prove it is better](#results-so-far).
+- **No price drift after raised forecasts**, tested on 509 of them and [published anyway](#do-stocks-drift-after-a-company-changes-its-forecast).
+- **Costs nothing to run:** the models are free and small enough for a laptop, and the public site has no server.
 
-**Status:** the live watcher and board are built. The watcher survives being killed mid-run; its delay is not yet measured in earnings season. Phase 3 built: guidance labels from earnings releases and a first event study, which found **no drift after raised guidance**. Phase 2 (cited answers): version 1 scored faithfulness 0.88 and correctness 0.67, both below target. Version 2 scored **0.84 correct** on 55 new questions against 0.75 for version 1, graded blind; the gap is **too small to prove it is better**, and its faithfulness is not measured. Plan, gates and findings log: [docs/PRD.md](docs/PRD.md).
+**Built with** Go (SEC watcher and API), Python (parsing, retrieval, labels, statistics), Postgres with pgvector, React,
+and Ollama.
 
-![Asking a question: the answer, its verified quote, and the filing passage it came from](docs/img/ask-demo.gif)
-
-*The ask page (Go API → Python answer worker → local qwen2.5:7b). Answers shown are cached held-out runs;
-a fresh question takes about a minute on a laptop.*
+**Known limits:** search finds the right passage in its top 5 only 62% of the time (target 85%), an answer takes over a
+minute and a half on a laptop, and questions cover 10 companies. The current raised/lowered rules are untested until releases
+from January 2027. Requirements and findings log: [docs/PRD.md](docs/PRD.md). Research only, not investment advice.
 
 ## Who it's for
 
@@ -162,8 +164,8 @@ make api                    # terminal 2: http://127.0.0.1:8080 (site), http://1
 make grades                 # faithfulness / correctness with 95% CIs from the graded sheet
 ```
 
-The grading page writes your grades into `reports/03_answers_for_grading.csv` (only the `faithful`
-and `correct` columns). Both servers listen on localhost only.
+The grading page writes your grades and notes into `reports/04_answers_for_grading.csv`, or another sheet with
+`-grading`. Both servers listen on localhost only.
 
 ### Phase 3: study universe and guidance labels
 
