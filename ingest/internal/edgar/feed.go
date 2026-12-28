@@ -14,10 +14,10 @@ import (
 // FeedPageSize is the most entries the SEC returns per page of its current-filings feed.
 const FeedPageSize = 100
 
-// FeedURL is one page of the SEC's list of newest 8-K filings, newest first.
-func FeedURL(start int) string {
-	return fmt.Sprintf("https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&owner=include"+
-		"&count=%d&start=%d&output=atom", FeedPageSize, start)
+// FeedURL is one page of the SEC's list of newest filings of a form, newest first.
+func FeedURL(form string, start int) string {
+	return fmt.Sprintf("https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=%s&owner=include"+
+		"&count=%d&start=%d&output=atom", form, FeedPageSize, start)
 }
 
 // FeedEntry is one filing in the feed. A filing with several registrants has one entry for each.

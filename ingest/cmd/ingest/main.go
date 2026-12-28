@@ -57,11 +57,11 @@ func parseFlags() (config, error) {
 	tickers := flag.String("tickers", "", "comma-separated tickers")
 	tickersFile := flag.String("tickers-file", "", "file with one ticker per line, optionally followed by its CIK (# comments ok)")
 	forms := flag.String("forms", "10-K:1,10-Q:2,8-K:2", "FORM:N pairs, newest N of each (0 = all)")
-	since := flag.String("since", "", "only filings on or after YYYY-MM-DD (fetches older history pages)")
+	since := flag.String("since", "", "only filings on or after YYYY-MM-DD (fetches older history pages); with -watch: look back this far first")
 	flag.StringVar(&cfg.dataDir, "data-dir", envOr("DATA_DIR", "data"), "raw file directory")
 	flag.StringVar(&cfg.dbURL, "db", os.Getenv("DATABASE_URL"), "Postgres URL")
 	flag.BoolVar(&cfg.dryRun, "dry-run", false, "list selected filings without downloading documents")
-	flag.BoolVar(&cfg.watch, "watch", false, "keep running: store new earnings releases as the SEC publishes them")
+	flag.BoolVar(&cfg.watch, "watch", false, "keep running: store earnings releases, announcements and insider trades as the SEC publishes them")
 	flag.BoolVar(&cfg.once, "once", false, "with -watch: catch up with the SEC, store what is new and stop")
 	flag.IntVar(&cfg.maxPages, "max-older-pages", 20, "cap on older submissions pages per company")
 	flag.Parse()
@@ -133,6 +133,11 @@ func run(ctx context.Context, cfg config) error {
 			follow[cik] = t
 		}
 		w := newWatcher(client, st, cfg.dataDir, follow)
+		if !cfg.since.IsZero() {
+			if err := w.sweep(ctx, cfg.since); err != nil {
+				return err
+			}
+		}
 		if cfg.once {
 			return w.catchUp(ctx)
 		}

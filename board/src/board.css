@@ -133,8 +133,8 @@ button.px[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset:
 /* ---------- Terminal: every pane on one screen, each scrolling on its own ---------- */
 .terminal { display: grid; height: 100dvh; min-height: 620px; font-size: 14px; line-height: 1.4; background: var(--line); gap: 1px; font-variant-numeric: tabular-nums;
   grid-template-columns: minmax(0, 1.7fr) minmax(300px, .85fr) minmax(280px, .75fr);
-  grid-template-rows: auto auto auto minmax(0, 1fr) minmax(210px, 32vh) auto;
-  grid-template-areas: "bar bar bar" "problem problem problem" "keys keys keys" "tape company watch" "trend company soon" "help help help"; }
+  grid-template-rows: auto auto auto auto minmax(0, 1fr) minmax(190px, 26vh) auto;
+  grid-template-areas: "bar bar bar" "problem problem problem" "away away away" "keys keys keys" "tape company watch" "trend company soon" "help help help"; }
 .terminal.booting { display: block; padding: 24px; background: var(--bg); }
 .terminal :where(button) { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
 .terminal :focus-visible { outline-offset: -2px; }
@@ -159,6 +159,15 @@ button.px[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset:
 .keys button[aria-pressed="true"] { background: var(--fill); color: var(--on-fill); } .keys button[aria-pressed="true"] :is(kbd, svg) { color: inherit; border-color: currentColor; }
 .keys b { font-weight: 400; color: var(--dim); } .keys button:hover b { color: inherit; } .keys button[aria-pressed="true"] b { color: inherit; }
 
+.away { grid-area: away; }
+.away header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 14px; padding: 8px 12px; }
+.away h2 { margin: 0; font: 500 14px/1.4 var(--mono); letter-spacing: inherit; } .away p { margin: 0; color: var(--dim); }
+.away header button { margin-left: auto; text-decoration: underline; text-underline-offset: 3px; }
+.away ol { list-style: none; margin: 0; padding: 0; display: flex; border-top: 1px solid var(--line); } .away li { flex: 1; min-width: 0; } .away li + li { border-left: 1px solid var(--line); }
+.away li button { display: grid; gap: 3px; width: 100%; height: 100%; padding: 8px 12px; align-content: start; } .away li button:hover { background: var(--hover); }
+.away b { font: 300 20px/1.1 var(--mono); letter-spacing: -0.025em; } .away .why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--dim); }
+.away .call, .company .line .call { color: var(--text); }
+
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .pane > h1, .pane > h2 { flex: none; margin: 0; padding: 7px 12px; font: 500 14px/1.4 var(--mono); letter-spacing: inherit; background: var(--panel); border-bottom: 1px solid var(--line); }
 .pane > :is(h1, h2) span { color: var(--dim); font-weight: 400; margin-left: 6px; }
@@ -170,7 +179,7 @@ button.px[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset:
 .tape { grid-area: tape; }
 .tape table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .tape th { position: sticky; top: 0; z-index: 1; text-align: left; font-weight: 400; color: var(--dim); background: var(--bg); padding: 5px 0 5px 12px; box-shadow: 0 1px 0 var(--line); width: 66px; }
-.tape th.t { width: 58px; } .tape th.co { width: 26%; } .tape th:nth-child(5) { width: 104px; } .tape th.qt { width: auto; }
+.tape th.t { width: 58px; } .tape th.co { width: 20%; } .tape th:nth-child(5) { width: 250px; } .tape th.qt { width: auto; }
 .tape td { padding: 3px 0 3px 12px; height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tape td.call { display: table-cell; } .tape td.call svg { margin-right: 6px; }
 .tape td button { font-weight: 500; }
@@ -179,6 +188,15 @@ button.px[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset:
 .tape tbody tr:hover td { color: var(--text); }
 .tape tr[aria-selected="true"], .tape tr[aria-selected="true"]:hover { background: var(--fill); } .tape tr[aria-selected="true"] td, .tape tr[aria-selected="true"]:hover td { color: var(--on-fill); }
 .tape tr[aria-selected="true"] td:first-child { box-shadow: inset 4px 0 0 var(--yellow); }
+
+/* A filing that has just come in slides open and keeps a yellow edge for a few seconds. */
+.tape tr.arrived[aria-selected="false"] td { animation: arrive 6s; } .tape tr.arrived[aria-selected="false"] td:first-child { animation: arrive 6s, edge 6s; }
+@keyframes arrive { 0% { transform: translateY(-14px); opacity: 0; background: var(--hover); } 6% { transform: none; opacity: 1; } 60% { background: var(--hover); } }
+@keyframes edge { 0%, 80% { box-shadow: inset 4px 0 0 var(--yellow); } }
+@media (prefers-reduced-motion: reduce) { @keyframes arrive { 0%, 60% { background: var(--hover); } } }
+
+.stages { display: flex; gap: 6px; list-style: none; margin: 0 0 14px; padding: 0; } .stages li { flex: 1; padding-top: 6px; border-top: 4px solid var(--line-strong); color: var(--dim); }
+.stages li.done { border-color: var(--text); color: var(--text); }
 
 .company { grid-area: company; }
 .company header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -213,12 +231,14 @@ button.px[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset:
 
 @media (max-width: 1100px) {
   .terminal { height: auto; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: none;
-    grid-template-areas: "bar bar" "problem problem" "keys keys" "tape company" "trend watch" "soon soon" "help help"; }
+    grid-template-areas: "bar bar" "problem problem" "away away" "keys keys" "tape company" "trend watch" "soon soon" "help help"; }
+  .away ol { flex-direction: column; } .away li + li { border-left: 0; border-top: 1px solid var(--line); } .away li button { grid-template-columns: 6ch 30ch minmax(0, 1fr); align-items: baseline; } .away b { font: inherit; font-weight: 500; }
   .tape, .company { height: 68vh; } .trend, .watch { height: 260px; } .soon { height: 300px; } .tape .qt { display: none; }
 }
 @media (max-width: 700px) {
-  .terminal { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "problem" "keys" "company" "tape" "watch" "trend" "soon" "help"; }
+  .terminal { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "problem" "away" "keys" "company" "tape" "watch" "trend" "soon" "help"; }
   .bar { flex-wrap: wrap; } .command { order: 1; flex-basis: 100%; } .command input { font-size: 16px; min-height: 44px; } .bar-links { margin-left: auto; } .state { order: 2; } .now, .tape .co, .help > :not(.fine), .keys kbd { display: none; }
+  .away li button { grid-template-columns: 6ch minmax(0, 1fr); } .away .why { grid-column: 2; } .state { flex-wrap: wrap; } .tape th:nth-child(5) { width: auto; }
   .company { height: 330px; } .watch { height: 220px; }
 }
 @media (pointer: coarse) { .tape td { height: 44px; } .rows button, .record li > button, .keys button { min-height: 44px; align-items: center; } .bar-links a { padding: 12px 8px; } }

@@ -6,8 +6,9 @@ Now being built into **Signal Desk Live**: when an S&P 500 company files its ear
 within a minute, then say whether it raised or lowered its forecast, with the exact quote.
 
 **[Open the terminal](https://vartika222.github.io/SignalDesk/?page=terminal)** ([about it](https://vartika222.github.io/SignalDesk/)):
-S&P 500 earnings releases since January 2026, who raised or cut their forecast, a watchlist, and who
-probably reports next. The site also has all 55 graded RAG answers, mistakes included.
+S&P 500 earnings releases since January 2026 and who raised or cut their forecast, plus every company
+announcement and insider trade of the last 90 days, a watchlist, what you
+missed since your last visit, and who probably reports next. The site also has all 55 graded RAG answers, mistakes included.
 
 Research only. Not investment advice.
 
@@ -29,7 +30,7 @@ the filings, they can ask a question and get an answer with checked quotes (10 c
 
 ```mermaid
 flowchart LR
-    SEC["SEC EDGAR"] -->|"checked<br/>every 10 s"| W["Watcher (Go)<br/>keeps S&P 500 earnings<br/>retries, fills gaps"]
+    SEC["SEC EDGAR"] -->|"checked<br/>every 10 s"| W["Watcher (Go)<br/>keeps S&P 500 earnings,<br/>announcements, insider trades<br/>retries, fills gaps"]
     W --> DB[("Postgres<br/>queue, filings,<br/>labels")]
     DB <--> L["Labeller (Python)<br/>1. wording rules<br/>2. local AI model<br/>both agree: raised or lowered<br/>otherwise: not sure"]
     DB --> API["API (Go)"]
@@ -108,7 +109,7 @@ src/signaldesk/
   evaluation.py  quote-span gold, recall@k / MRR / nDCG, bootstrap CIs
   guidance.py    guidance direction (raised, lowered, ...) from releases, with a checked quote
   clarity.py     live labels: clear wording and the model must agree, else "not sure"
-  tape.py        every labelled release in one file, which is all the public site needs
+  tape.py        every labelled release and recent event in one file, which is all the public site needs
   prices.py      daily adjusted prices from Tiingo, within the free tier's limits
   event_study.py abnormal returns from the first tradable open; month-resampled CIs
   pipeline.py    idempotent parse → chunk → embed batches
@@ -164,7 +165,7 @@ uv run jupytext --to ipynb --execute --output reports/05_guidance_event_study.ip
 ### Signal Desk Live
 
 ```bash
-make watch                  # follow the SEC's feed; store new S&P 500 earnings releases (safe to kill)
+make watch                  # follow the SEC's feed; store new S&P 500 earnings releases, announcements and insider trades (safe to kill)
 make watch-labels           # beside it: label each one raised, lowered or not sure, with the quote
 make season-label           # once: label every S&P 500 release since January 2026 (a few hours; resumes)
 make api                    # http://127.0.0.1:8080/terminal (React; needs Node 24)

@@ -31,6 +31,48 @@ type release struct {
 	CIK        string    `json:"-"`
 }
 
+// event is an announcement (its 8-K item numbers) or an insider's open-market trade.
+type event struct {
+	ID         string    `json:"id"`
+	Ticker     *string   `json:"ticker"`
+	Company    string    `json:"company"`
+	AcceptedAt time.Time `json:"accepted_at"`
+	SecondsLag *float64  `json:"seconds_to_see,omitempty"`
+	URL        string    `json:"url"`
+	Items      *string   `json:"items,omitempty"`
+	Action     *string   `json:"action,omitempty"`
+	Who        *string   `json:"who,omitempty"`
+	Role       *string   `json:"role,omitempty"`
+	Shares     *float64  `json:"shares,omitempty"`
+	Value      *float64  `json:"value,omitempty"`
+	Planned    *bool     `json:"planned,omitempty"`
+	Excerpt    *string   `json:"excerpt,omitempty"` // of an announcement
+	CIK        string    `json:"-"`
+}
+
+// recentEvents returns the newest events of the watched companies. The public site keeps as many days: tape.py.
+func (s *server) recentEvents(ctx context.Context, limit int) ([]event, error) {
+	names, err := s.watchedNames()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(ctx, `SELECT e.id, c.ticker, coalesce(c.name, ''), e.accepted_at, e.seconds_to_see, e.url,
+		e.items, e.action, e.who, e.role, e.shares, e.value, e.planned, e.excerpt, e.cik
+		FROM events e LEFT JOIN companies c USING (cik)
+		WHERE e.cik = ANY($1) AND e.accepted_at > now() - interval '90 days' ORDER BY e.accepted_at DESC, e.id LIMIT $2`,
+		slices.Collect(maps.Keys(names)), limit)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[event])
+	for i, e := range out {
+		if name := names[e.CIK]; name != "" {
+			out[i].Company = name
+		}
+	}
+	return out, err
+}
+
 const joinLabel = ` LEFT JOIN signals s ON s.document_id = d.id AND s.kind = 'guidance_direction'
 	AND s.extractor LIKE '` + labelVersion + `/%'`
 
@@ -45,7 +87,7 @@ const live = `SELECT f.accession_no, c.ticker, coalesce(c.name, f.company), f.ac
 	s.value, s.quote, s.quote_check, f.cik
 	FROM filings f LEFT JOIN companies c ON c.cik = f.cik
 	LEFT JOIN documents d ON d.accession_no = f.accession_no AND d.doc_kind = 'ex99_1'` + joinLabel + `
-	WHERE f.status <> 'ignored' ORDER BY f.accepted_at DESC, f.accession_no LIMIT 200`
+	WHERE f.status <> 'ignored' AND f.items LIKE '%2.02%' ORDER BY f.accepted_at DESC, f.accession_no LIMIT 200`
 
 func (s *server) releases(ctx context.Context, sql string, args ...any) ([]release, error) {
 	rows, err := s.db.Query(ctx, sql, args...)
@@ -91,6 +133,9 @@ func (s *server) board(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			list, err = s.releases(r.Context(), live)
 		}
+		if err == nil {
+			out["events"], err = s.recentEvents(r.Context(), 100)
+		}
 	}
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
@@ -103,7 +148,7 @@ func (s *server) board(w http.ResponseWriter, r *http.Request) {
 // tapeSince is where the terminal's history starts: every S&P 500 company has about four reports since then.
 const tapeSince = "2026-01-01"
 
-// tape returns every labelled release since tapeSince from the companies the watcher follows, newest first.
+// tape returns the recent events and every labelled release since tapeSince from the companies the watcher follows, newest first.
 // The public site reads the same thing from a file: src/signaldesk/tape.py.
 func (s *server) tape(w http.ResponseWriter, r *http.Request) {
 	if s.db == nil {
@@ -122,7 +167,12 @@ func (s *server) tape(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"releases": list})
+	events, err := s.recentEvents(r.Context(), 1e6)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"releases": list, "events": events})
 }
 
 // watchedNames reads the list the watcher follows, "AAPL 0000320193  # Apple Inc.", as CIK -> name.

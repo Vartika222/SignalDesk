@@ -1,4 +1,4 @@
-"""The tape: every labelled earnings release in one file, which is all the public site needs.
+"""The tape: every labelled earnings release and what else was filed lately, all the public site needs.
 
 A scheduled GitHub job keeps it fresh without this laptop: it starts from the tape already online, stores
 what the SEC has published since, labels that, and puts the longer tape back (.github/workflows/pages.yml).
@@ -6,7 +6,7 @@ what the SEC has published since, labels that, and puts the longer tape back (.g
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import psycopg
@@ -28,8 +28,9 @@ def companies(watched: str) -> dict[str, tuple[str, str]]:
 def merge(online: dict, ours: dict) -> dict:
     """Both tapes as one. The SEC was checked for the online one last, so the later time holds for both."""
     releases = {r["id"]: r for r in online["releases"] + ours["releases"]}
+    events = {e["id"]: e for e in online.get("events", []) + ours.get("events", [])}
     return {"updated": max(online["updated"], ours["updated"], key=datetime.fromisoformat),
-            "releases": _newest_first(releases)}
+            "releases": _newest_first(releases), "events": _newest_first(events)}
 
 
 def _newest_first(releases: dict[str, dict]) -> list[dict]:
@@ -39,7 +40,7 @@ def _newest_first(releases: dict[str, dict]) -> list[dict]:
 
 def export(conn: psycopg.Connection, since: str, watched: dict[str, tuple[str, str]],
            old: dict | None = None) -> dict:
-    """Labelled releases, newest first, on top of those in `old`."""
+    """Labelled releases and the last 90 days of events, newest first, on top of those in `old`."""
     rows = conn.execute(
         """SELECT d.accession_no, c.cik, d.published_at, d.source_url, s.value, s.quote, s.quote_check
            FROM documents d JOIN companies c ON c.id = d.company_id
@@ -51,9 +52,19 @@ def export(conn: psycopg.Connection, since: str, watched: dict[str, tuple[str, s
         ticker, name = watched[cik]
         releases[id_] = {"id": id_, "ticker": ticker, "company": name, "accepted_at": at.isoformat(),
                          "status": "done", "url": url, "label": label, "quote": quote, "check": check}
+    cutoff = datetime.now(UTC) - timedelta(days=90)  # as in board.go
+    events = {e["id"]: e for e in (old or {}).get("events", [])
+              if datetime.fromisoformat(e["accepted_at"]) > cutoff}
+    for id_, cik, at, *rest in conn.execute(
+            """SELECT id, cik, accepted_at, url, items, action, who, role, shares, value, planned, excerpt
+               FROM events WHERE cik = ANY(%s) AND accepted_at > %s""", (list(watched), cutoff)):
+        ticker, name = watched[cik]
+        names = ("url", "items", "action", "who", "role", "shares", "value", "planned", "excerpt")
+        events[id_] = {"id": id_, "ticker": ticker, "company": name, "accepted_at": at.isoformat(),
+                       **{k: v for k, v in zip(names, rest, strict=True) if v is not None}}
     polled = conn.execute("SELECT at FROM watch_state WHERE name = 'poll'").fetchone()
     return {"updated": polled[0].isoformat() if polled else (old or {}).get("updated"),
-            "releases": _newest_first(releases)}
+            "releases": _newest_first(releases), "events": _newest_first(events)}
 
 
 def seed(conn: psycopg.Connection, published: dict) -> None:
@@ -67,4 +78,4 @@ def seed(conn: psycopg.Connection, published: dict) -> None:
                ON CONFLICT DO NOTHING""", published["releases"])
         cur.executemany("""INSERT INTO watch_state (name, at) VALUES (%s, %s)
                            ON CONFLICT (name) DO UPDATE SET at = EXCLUDED.at""",
-                        [(name, published["updated"]) for name in ("poll", "sweep")])
+                        [(name, published["updated"]) for name in ("poll", "insiders", "sweep")])

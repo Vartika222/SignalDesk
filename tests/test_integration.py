@@ -445,7 +445,7 @@ def test_board_label_reads_the_replay_day_once(conn, monkeypatch):
 
 
 def test_tape_adds_new_releases_to_what_is_online(conn, monkeypatch, tmp_path):
-    from datetime import date
+    from datetime import UTC, date, datetime
 
     from signaldesk import clarity, tape
 
@@ -472,8 +472,16 @@ def test_tape_adds_new_releases_to_what_is_online(conn, monkeypatch, tmp_path):
         assert [r["id"] for r in out["releases"]][1:] == ["online-1"], "newest first, the published one kept"
         assert out["releases"][0]["ticker"] == "ACME" and out["releases"][0]["status"] == "done"
         assert out["updated"].startswith("2024-10-24")
+        conn.execute("INSERT INTO filings (accession_no, cik, company, items, filed_date, accepted_at, seen_by,"
+                     " live, status) VALUES ('5', '0000000001', 'ACME', '5.02', now(), now(), 'feed', true,"
+                     " 'ignored')")
+        now = {"id": "online-e", "accepted_at": datetime.now(UTC).isoformat()}
+        old = {"id": "too-old", "accepted_at": "2024-10-01T12:00:00+00:00"}
+        events = tape.export(conn, "2024-01-01", who, online | {"events": [now, old]})["events"]
+        assert [(e["id"], e.get("ticker"), e.get("items")) for e in events] == [
+            ("online-e", None, None), ("5", "ACME", "5.02")], "a trade's fields are left out of an announcement"
         # "done" is what stops the watcher from fetching it again; "ignored" would be queued by a sweep
-        assert conn.execute("SELECT status FROM filings").fetchall() == [("done",)]
+        assert conn.execute("SELECT status FROM filings WHERE cik = ''").fetchall() == [("done",)]
 
 
 def test_graded_answers_come_from_the_stored_call(conn, tmp_path):

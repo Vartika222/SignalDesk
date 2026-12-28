@@ -18,7 +18,7 @@ export const EXAMPLES = {
 export function note(r) {
   if (r.status === "failed") return "Couldn’t download this release from the SEC.";
   if (r.status === "queued") return "Just filed. Downloading…";
-  if (!r.label) return "Not read yet.";
+  if (!r.label) return "Not read yet. The AI model is reading it, or waiting for its turn.";
   if (r.check === "model_disagrees") return "The wording rules and the AI model disagreed, so it makes no call.";
   return "";
 }
@@ -56,6 +56,66 @@ export function merge(live, tape) {
   return [...live, ...tape.filter((r) => !ids.has(r.id))].sort((a, b) => Date.parse(b.accepted_at) - Date.parse(a.accepted_at));
 }
 
+/** 8-K item number -> what it means, and how much it matters (for picking what to show someone who was away). */
+const ITEMS = {
+  "1.03": ["Bankruptcy", 95], "4.02": ["Past accounts unreliable", 95], "5.01": ["Company changed hands", 85], "1.05": ["Cybersecurity incident", 80],
+  "2.01": ["Closed a big purchase or sale", 70], "2.04": ["Debt called in early", 70], "2.06": ["Wrote down assets", 65], "4.01": ["Changed auditor", 65], "2.05": ["Closures or job cuts", 65],
+  "5.02": ["Director or executive change", 60], "3.01": ["Stock listing change", 55], "1.01": ["Signed a major agreement", 50], "1.02": ["Ended a major agreement", 50],
+  "2.03": ["Took on debt", 30], "3.02": ["Sold shares privately", 30], "3.03": ["Shareholder rights change", 25], "5.03": ["Changed its bylaws", 15], "5.07": ["Shareholder vote", 15],
+  "7.01": ["Investor update", 10], "8.01": ["Other announcement", 10],
+};
+const items = (r) => (r.items ?? "").split(",").filter((i) => ITEMS[i]).sort((a, b) => ITEMS[b][1] - ITEMS[a][1]);
+const dollars = (n) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumSignificantDigits: 3 }).format(n);
+
+export const isTrade = (r) => Boolean(r.action);
+export const isNews = (r) => r.items != null && !("label" in r);
+
+/** What happened, in a few words. */
+export function headline(r) {
+  if (isTrade(r)) return `Insider ${r.action === "buy" ? "bought" : "sold"} ${dollars(r.value)}`;
+  if (isNews(r)) return items(r).length ? ITEMS[items(r)[0]][0] : "Other announcement";
+  return LABELS[r.label]?.text ?? (r.status === "queued" ? "Just filed" : "Being read");
+}
+
+/** The other subjects of an announcement. */
+export const others = (r) => items(r).slice(1).map((i) => ITEMS[i][0]).join(", ").toLowerCase();
+
+/** The rest of it: the company's own words, the other subjects of the filing, or who traded. */
+export function detail(r) {
+  if (isTrade(r)) return `${r.role}${r.planned ? ", planned in advance" : ""}`;
+  const also = items(r).slice(isNews(r) ? 1 : 0).map((i) => ITEMS[i][0]);
+  return isNews(r) ? r.excerpt ?? also.join(" · ") : quote(r) ?? (also.length ? `Also: ${also.join(" · ")}` : "");
+}
+
+export const NOTABLE = 40;
+/** How much a row matters, 0 to 100. A trade planned months ahead, or a small one, says little. */
+export function weight(r) {
+  if (isTrade(r)) return r.planned ? 5 : r.action === "buy" ? (r.value >= 1e5 ? 75 : 20) : r.value >= 1e7 ? 62 : r.value >= 1e6 ? 45 : 10;
+  const top = /Chief (Executive|Financial) Officer/.test(r.excerpt) && r.items.includes("5.02") ? 75 : 0; // not just a new board member
+  if (isNews(r)) return Math.max(top, ...items(r).map((i) => ITEMS[i][1]));
+  return { lowered: 100, raised: 90, not_sure: 40 }[r.label] ?? 0;
+}
+
+/** Everything filed, newest first. An earnings release and an announcement can be one filing: that is one row. */
+export function feed(releases, events) {
+  const also = new Map(events.map((e) => [e.id, e.items])), ids = new Set(releases.map((r) => r.id));
+  return merge(releases.map((r) => (also.has(r.id) ? { ...r, items: also.get(r.id) } : r)), events.filter((e) => !ids.has(e.id)));
+}
+
+/** Since when to say what was missed. A reload within half an hour is still the same visit. */
+export function visit(last, now) {
+  if (!last) return { from: now - 7 * DAY_MS, seen: now };
+  return { from: now - last.seen > 1_800_000 ? last.seen : last.from, seen: now };
+}
+
+/** What mattered since then, one line per company and five at most. Without a watchlist: across the S&P 500. */
+export function away(rows, follows, from) {
+  const missed = rows.filter((r) => Date.parse(r.accepted_at) > from && (!follows.length || follows.includes(r.ticker)));
+  const top = [...byCompany(missed).values()].map((list) => list.reduce((a, b) => (weight(b) > weight(a) ? b : a)))
+    .filter((r) => weight(r) >= NOTABLE).sort((a, b) => weight(b) - weight(a) || Date.parse(b.accepted_at) - Date.parse(a.accepted_at)).slice(0, 5);
+  return { top, rest: missed.length - top.length };
+}
+
 /** Ticker -> that company's releases, newest first. */
 export function byCompany(releases) {
   const out = new Map();
@@ -89,9 +149,14 @@ export function expected(companies, now) {
   return out.sort((a, b) => a.day - b.day || a.ticker.localeCompare(b.ticker));
 }
 
-export const COMMANDS = { everything: "all", raised: "raised", lowered: "lowered", unsure: "not_sure", watchlist: "watch" };
-/** What was typed into the command line: a filter, a company, or nothing we know. */
+export const COMMANDS = { everything: "all", raised: "raised", lowered: "lowered", unsure: "not_sure", news: "news", insiders: "trades", watchlist: "watch" };
+/** What was typed into the command line: a filter, a company, "watch AAPL, MSFT …", or nothing we know. */
 export function command(companies, text) {
+  const list = text.trim().match(/^watch\s+(.+)$/is);
+  if (list) {
+    const known = new Set(companies.map((c) => c.ticker)), words = [...new Set(list[1].toUpperCase().split(/[^A-Z0-9.\-]+/).filter(Boolean))];
+    return { watch: words.filter((w) => known.has(w)), unknown: words.filter((w) => !known.has(w)) };
+  }
   const filter = COMMANDS[text.trim().toLowerCase()];
   if (filter) return { filter };
   const ticker = findTicker(companies, text);
@@ -103,10 +168,10 @@ export const arrived = (releases, n) => releases.slice(releases.length - n);
 
 /** What to notify about now. `seen` is the ids handled before, or null the first time: then nothing is news. */
 export function fresh(releases, follows, seen) {
-  const labelled = releases.filter((r) => r.label);
+  const labelled = releases.filter((r) => r.label || weight(r) >= NOTABLE);
   return {
     news: seen ? labelled.filter((r) => !seen.includes(r.id) && follows.includes(r.ticker)) : [],
-    seen: [...new Set([...labelled.map((r) => r.id), ...(seen ?? [])])].slice(0, 500), // the board holds 200
+    seen: [...new Set([...labelled.map((r) => r.id), ...(seen ?? [])])].slice(0, 5000), // two busy weeks
   };
 }
 

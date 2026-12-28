@@ -40,14 +40,14 @@ export function useJSON(url, every) {
   return state;
 }
 
-/** Every labelled release of the year, with what was just filed on top, and when the SEC was last checked. */
+/** Every labelled release of the year and the recent events, newest on top, and when the SEC was last checked. */
 export function useTape() {
   const tape = useJSON("/api/tape", 300_000), live = useJSON(DEMO ? null : "/api/board", 10_000);
   const data = useMemo(() => {
     if (!tape.data || (!DEMO && !live.data)) return null;
-    if (DEMO) return tape.data;
+    if (DEMO) return { events: [], ...tape.data };
     const ago = live.data.seconds_since_check;
-    return { releases: merge(live.data.releases, tape.data.releases), updated: ago == null ? null : new Date(Date.now() - ago * 1000).toISOString() };
+    return { releases: merge(live.data.releases, tape.data.releases), events: merge(live.data.events, tape.data.events), updated: ago == null ? null : new Date(Date.now() - ago * 1000).toISOString() };
   }, [tape.data, live.data]);
   return { data, error: tape.error ?? live.error };
 }

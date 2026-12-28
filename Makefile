@@ -34,8 +34,9 @@ ingest-universe: bin/ingest
 prices:          ## daily prices from Tiingo's free tier: ~10 h, 500 companies a month; run again next month
 	uv run signaldesk prices
 
-watch: bin/ingest ## store new S&P 500 earnings releases as the SEC publishes them (Ctrl-C to stop; safe to kill)
-	./bin/ingest -watch -tickers-file eval/universe/sp500_current.tickers
+# ARGS="-since 2026-10-01" first fills in everything filed since that day.
+watch: bin/ingest ## store S&P 500 earnings releases, announcements and insider trades as they are filed (Ctrl-C to stop; safe to kill)
+	./bin/ingest -watch -tickers-file eval/universe/sp500_current.tickers $(ARGS)
 
 watch-labels:    ## label what `make watch` stores: raised, lowered or not sure (needs Ollama; run beside it)
 	uv run signaldesk watch-labels

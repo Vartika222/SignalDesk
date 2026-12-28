@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { EXAMPLES, age, arrived, byCompany, columns, command, counts, dayText, expected, findTicker, fresh, merge, note, quote, recent, weekOf, weeks } from "./releases.js";
+import { EXAMPLES, age, arrived, away, byCompany, columns, command, counts, dayText, detail, expected, feed, findTicker, fresh, headline, merge, note, quote, recent, visit, weekOf, weeks, weight } from "./releases.js";
 
 const day = [{ id: "c", label: "raised" }, { id: "b", label: null }, { id: "a", label: "not_sure" }]; // newest first
 
@@ -111,4 +111,51 @@ test("the command line takes filters, tickers and names", () => {
   assert.deepEqual(command(list, "all"), { ticker: "ALL" });
   assert.deepEqual(command(list, "xerox"), { ticker: "XRX" });
   assert.equal(command(list, "buy"), null);
+});
+
+const T = Date.parse("2026-12-28T15:00:00Z"), ago = (h) => new Date(T - h * 3_600_000).toISOString();
+const sale = { id: "s", ticker: "MU", action: "sell", value: 2_145_678, shares: 10, role: "CEO", planned: false, accepted_at: ago(2) };
+const ceo = { id: "n", ticker: "NKE", items: "5.02,8.01,9.01", accepted_at: ago(3) };
+
+test("events read in plain words, the most important subject first", () => {
+  assert.equal(headline(sale), "Insider sold $2.15M");
+  assert.equal(detail({ ...sale, planned: true }), "CEO, planned in advance");
+  assert.equal(headline(ceo), "Director or executive change");
+  assert.equal(detail(ceo), "Other announcement");
+  assert.equal(detail({ ...ceo, excerpt: "She will leave." }), "She will leave.");
+  assert.equal(headline({ items: "9.99", id: "x" }), "Other announcement", "an item the SEC adds later");
+  assert.equal(headline({ label: null, status: "done" }), "Being read");
+});
+
+test("a planned or small trade matters less than an unplanned one, and a buy more than a sale", () => {
+  assert.ok(weight({ ...sale, action: "buy" }) > weight(sale) && weight(sale) > weight({ ...sale, planned: true }) && weight(sale) > weight({ ...sale, value: 5000 }));
+  assert.ok(weight({ ...ceo, excerpt: "The Chief Financial Officer will leave." }) > weight(ceo));
+});
+
+test("one filing is one row, even when it is both a report and an announcement", () => {
+  const rows = feed([{ id: "n", ticker: "NKE", label: "raised", quote: null, accepted_at: ago(3) }], [sale, ceo]);
+  assert.deepEqual(rows.map((r) => r.id), ["s", "n"]);
+  assert.equal(headline(rows[1]), "Raised");
+  assert.match(detail(rows[1]), /^Also: Director or executive change/);
+});
+
+test("while you were away: the watchlist only, one line per company, routine filings only counted", () => {
+  const rows = [sale, ceo, { ...ceo, id: "v", items: "5.07", accepted_at: ago(1) }, { ...ceo, id: "old", accepted_at: ago(50) }];
+  const mine = away(rows, ["NKE"], T - 24 * 3_600_000);
+  assert.deepEqual([mine.top.map((r) => r.id), mine.rest], [["n"], 1]);
+  assert.deepEqual(away(rows, [], T - 24 * 3_600_000).top.map((r) => r.id), ["n", "s"], "no watchlist: everyone, biggest first");
+  assert.deepEqual(away(rows, ["XRX"], 0), { top: [], rest: 0 });
+});
+
+test("a visit starts where the last one ended; a reload does not start a new one", () => {
+  const first = visit(null, T), reload = visit(first, T + 60_000), back = visit(reload, T + 10 * 3_600_000);
+  assert.equal(first.from, T - 7 * 86_400_000);
+  assert.equal(reload.from, first.from);
+  assert.equal(back.from, T + 60_000);
+});
+
+test("a pasted list of holdings becomes a watchlist", () => {
+  const list = [{ ticker: "AAPL", name: "Apple" }, { ticker: "BRK.B", name: "Berkshire" }, { ticker: "MU", name: "Micron" }];
+  assert.deepEqual(command(list, "watch aapl, BRK.B\nMU aapl TCS"), { watch: ["AAPL", "BRK.B", "MU"], unknown: ["TCS"] });
+  assert.deepEqual(command(list, "watchlist"), { filter: "watch" });
 });

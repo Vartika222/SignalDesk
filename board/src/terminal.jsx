@@ -1,50 +1,72 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pixel } from "./pixels.jsx";
-import { COMMANDS, LABELS, age, byCompany, command, counts, dayText, expected, note, quote, weekOf, weeks } from "./releases.js";
+import { COMMANDS, LABELS, NOTABLE, age, away, byCompany, command, counts, dayText, detail, expected, feed, headline, isNews, isTrade, note, others, quote, weekOf, weeks, weight } from "./releases.js";
 import { ABOUT, DEMO, Label, Loading, Problem, ThemeSwitch, clock, dayOf, pageLink, useTape } from "./ui.jsx";
-import { FollowButton, NotifySwitch, useFollows } from "./watch.jsx";
+import { FollowButton, NotifySwitch, useAway, useFollows } from "./watch.jsx";
 
-const FILTERS = { all: "All", raised: "Raised", lowered: "Lowered", not_sure: "Not sure", watch: "Watchlist" };
+const FILTERS = { all: "All", raised: "Raised", lowered: "Lowered", not_sure: "Not sure", news: "Announcements", trades: "Insider trades", watch: "Watchlist" };
+const isIn = (filter, follows) => ({
+  all: (r) => !isTrade(r) || weight(r) >= NOTABLE, // small and pre-planned trades would bury the rest
+  news: isNews, trades: isTrade, watch: (r) => follows.includes(r.ticker),
+})[filter] ?? ((r) => r.label === filter);
 const PAGE = 150;
 const month = (w) => dayText(w.week).split(" ")[1];
 const shortDay = (t) => dayOf(t).split(", ")[1].replace(/ \d+$/, ""); // "17 Dec"
 
-function Now() {
+/** The heartbeat: when the SEC was last checked, what came in today, what is being read, and New York time. */
+function Status({ updated, rows }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  return <time className="now">{new Date(now).toLocaleTimeString("en-GB", { timeZone: "America/New_York" })} ET</time>;
-}
-
-function Feed({ updated }) {
-  const ago = updated && (Date.now() - Date.parse(updated)) / 1000;
+  const day = dayOf(now), hour = 3_600_000;
+  const today = useMemo(() => rows.filter((r) => dayOf(r.accepted_at) === day).length, [rows, day]);
+  const reading = rows.filter((r) => "label" in r && !r.label && now - Date.parse(r.accepted_at) < 24 * hour).length;
+  const ago = updated && (now - Date.parse(updated)) / 1000;
   // The public site is refreshed on a schedule, the app every few seconds.
   const on = ago != null && ago < (DEMO ? 10800 : 120);
-  return <span className={`feed-state ${on ? "on" : ""}`}>{ago == null ? "SEC never checked" : `SEC checked ${age(ago)} ago`}</span>;
+  return (
+    <span className="state">
+      <span className={`feed-state ${on ? "on" : ""}`}>{ago == null ? "SEC never checked" : `SEC checked ${age(ago)} ago`}</span>
+      <span className="count">{today} filed today</span>{reading > 0 && <span className="count">{reading} being read</span>}
+      <time className="now">{new Date(now).toLocaleTimeString("en-GB", { timeZone: "America/New_York" })} ET</time>
+    </span>
+  );
 }
 
 export function Terminal({ start }) {
   const { data, error } = useTape();
   useEffect(() => { document.title = "Terminal · Signal Desk"; }, []);
   return data
-    ? <Desk releases={data.releases} updated={data.updated} start={start} error={error} />
+    ? <Desk releases={data.releases} events={data.events} updated={data.updated} start={start} error={error} />
     : <div className="terminal booting"><Problem error={error} />{!error && <Loading />}</div>;
 }
 
-function Desk({ releases, updated, start, error }) {
+/** The rows that arrived since the page was opened, so they can be marked as they slide in. */
+function useArrivals(rows) {
+  const known = useRef(null), [news, setNews] = useState([]);
+  useEffect(() => {
+    if (known.current) { const now = rows.filter((r) => !known.current.has(r.id)); if (now.length) setNews(now.map((r) => r.id)); }
+    known.current = new Set(rows.map((r) => r.id));
+  }, [rows]);
+  return news;
+}
+
+function Desk({ releases, events, updated, start, error }) {
   const [filter, setFilter] = useState("all");
   const [week, setWeek] = useState(null);
   const [limit, setLimit] = useState(PAGE);
   const [follows, setFollows] = useFollows();
-  const companies = useMemo(() => byCompany(releases), [releases]);
+  const rows = useMemo(() => feed(releases, events), [releases, events]);
+  const companies = useMemo(() => byCompany(releases), [releases]), filed = useMemo(() => byCompany(rows), [rows]);
+  const arrived = useArrivals(rows);
+  const [from, dismiss] = useAway(updated);
   const [picked, setPicked] = useState(() => companies.get(start?.toUpperCase())?.[0].id);
   const [text, setText] = useState("");
   const [problem, setProblem] = useState(() => start && !companies.has(start.toUpperCase()) ? `${start} isn’t tracked here. The terminal follows today’s S&P 500.` : "");
   const line = useRef(null), list = useRef(null);
 
-  const n = useMemo(() => ({ ...counts(releases), watch: releases.filter((r) => follows.includes(r.ticker)).length }), [releases, follows]);
-  const shown = useMemo(() => releases.filter((r) =>
-    (filter === "all" || (filter === "watch" ? follows.includes(r.ticker) : r.label === filter)) && (week == null || weekOf(r.accepted_at) === week)), [releases, filter, week, follows]);
-  const current = releases.find((r) => r.id === picked) ?? shown.find((r) => r.label !== "not_sure") ?? releases[0];
+  const n = useMemo(() => Object.fromEntries(Object.keys(FILTERS).map((k) => [k, rows.filter(isIn(k, follows)).length])), [rows, follows]);
+  const shown = useMemo(() => rows.filter((r) => isIn(filter, follows)(r) && (week == null || weekOf(r.accepted_at) === week)), [rows, filter, week, follows]);
+  const current = rows.find((r) => r.id === picked) ?? shown.find((r) => weight(r) > NOTABLE) ?? rows[0];
   const names = useMemo(() => [...companies].map(([ticker, [r]]) => ({ ticker, name: r.company })), [companies]);
   const soon = useMemo(() => expected(companies, Date.now()), [companies]);
 
@@ -53,12 +75,13 @@ function Desk({ releases, updated, start, error }) {
     setPicked(r.id);
     if (r.ticker) history.replaceState(null, "", DEMO ? `?page=terminal&t=${encodeURIComponent(r.ticker)}` : `/terminal?t=${encodeURIComponent(r.ticker)}`);
   };
-  const open = (ticker) => pick(companies.get(ticker)[0]);
+  const open = (ticker) => pick(filed.get(ticker)[0]);
   const run = (typed) => {
     const c = command(names, typed);
     if (!c) return setProblem(typed.trim() ? `No single company or command matches “${typed.trim()}”.` : "");
-    if (c.filter) { show(c.filter); setWeek(null); } else open(c.ticker);
-    setText(""); setProblem("");
+    if (c.watch) { setFollows([...new Set([...follows, ...c.watch])]); show("watch"); }
+    else if (c.filter) { show(c.filter); setWeek(null); } else open(c.ticker);
+    setText(""); setProblem(c.unknown?.length ? `Watching ${c.watch.length} of them. Not in today’s S&P 500: ${c.unknown.slice(0, 12).join(", ")}.` : "");
   };
 
   const keys = useRef(null);
@@ -94,7 +117,7 @@ function Desk({ releases, updated, start, error }) {
             {names.map((c) => <option key={c.ticker} value={`${c.ticker} · ${c.name}`} />)}
           </datalist>
         </form>
-        <span className="state"><Feed updated={updated} /><Now /></span>
+        <Status updated={updated} rows={rows} />
         <nav className="bar-links" aria-label="Pages"><a href={pageLink("ask")}>{DEMO ? "Answers" : "Ask"}</a><a href={ABOUT}>About</a><ThemeSwitch /></nav>
       </header>
       {(problem || error) && <p className="problem" role="alert">{problem || `Can’t refresh: ${error}`}</p>}
@@ -106,17 +129,19 @@ function Desk({ releases, updated, start, error }) {
         {week != null && <button className="chip" onClick={() => setWeek(null)}>Week of {dayText(week)}<Pixel name="cross" size={9} /><span className="sr">Clear</span></button>}
       </div>
 
+      <Away rows={rows} follows={follows} from={from} onPick={pick} onDismiss={dismiss} />
+
       <section className="pane tape" aria-labelledby="p-tape">
-        <h1 id="p-tape">Releases <span>{shown.length.toLocaleString("en")}</span></h1>
+        <h1 id="p-tape">Live feed <span>{shown.length.toLocaleString("en")}</span></h1>
         <div className="scroll" ref={list}>
           {shown.length ? <table>
-            <thead><tr><th>Date</th><th className="t">ET</th><th>Ticker</th><th className="co">Company</th><th>Forecast</th><th className="qt">In its words</th></tr></thead>
+            <thead><tr><th>Date</th><th className="t">ET</th><th>Ticker</th><th className="co">Company</th><th>What happened</th><th className="qt">Details</th></tr></thead>
             <tbody>{shown.slice(0, limit).map((r) => (
-              <tr key={r.id} aria-selected={r === current} onClick={() => pick(r)}>
+              <tr key={r.id} className={arrived.includes(r.id) ? "arrived" : undefined} aria-selected={r === current} onClick={() => pick(r)}>
                 <td>{shortDay(r.accepted_at)}</td><td className="t">{clock(r.accepted_at)}</td>
                 <td><button>{r.ticker ?? "–"}</button></td><td className="co">{r.company}</td>
-                <td className={`call ${r.label ?? ""}`}>{r.label ? <><Pixel name={r.label} size={10} />{LABELS[r.label].text}</> : r.status === "queued" ? "Just filed" : "Unread"}</td>
-                <td className="qt">{quote(r)}</td>
+                <td className={`call ${r.label ?? ""}`}><Mark r={r} />{headline(r)}</td>
+                <td className="qt">{detail(r)}</td>
               </tr>
             ))}</tbody>
           </table> : <p className="empty">{filter === "watch" ? "You aren’t watching any company yet. Pick one and press Watch." : "Nothing here in this week."}</p>}
@@ -124,33 +149,63 @@ function Desk({ releases, updated, start, error }) {
         </div>
       </section>
 
-      <Company r={current} list={companies.get(current.ticker) ?? [current]} next={soon.find((e) => e.ticker === current.ticker)} onPick={pick} />
+      <Company r={current} list={filed.get(current.ticker) ?? [current]} next={soon.find((e) => e.ticker === current.ticker)} onPick={pick} />
       <Trend releases={releases} week={week} onWeek={(w) => { setWeek(w === week ? null : w); setLimit(PAGE); }} />
-      <Watchlist follows={follows} setFollows={setFollows} companies={companies} soon={soon} onOpen={open} current={current.ticker} />
+      <Watchlist follows={follows} setFollows={setFollows} filed={filed} from={from} onOpen={open} current={current.ticker} />
       <Soon soon={soon} follows={follows} onOpen={open} current={current.ticker} />
 
-      <footer className="help"><span><kbd>/</kbd> search</span><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>1</kbd>–<kbd>5</kbd> filter</span><span><kbd>W</kbd> watch</span>
+      <footer className="help"><span><kbd>/</kbd> search</span><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>1</kbd>–<kbd>7</kbd> filter</span><span><kbd>W</kbd> watch</span>
+        <span><kbd>/</kbd> watch AAPL, MSFT adds a list</span>
         <span className="fine">Calls are still being tested and can be wrong. Not investment advice.</span></footer>
     </div>
   );
 }
 
+const Mark = ({ r }) => <Pixel name={r.label ?? (isTrade(r) ? "insider" : "filing")} size={10} />;
+
+/** The few things that mattered since the last visit. Gone once read. */
+function Away({ rows, follows, from, onPick, onDismiss }) {
+  const { top, rest } = useMemo(() => away(rows, follows, from), [rows, follows, from]);
+  if (!top.length) return null;
+  return (
+    <section className="away" aria-labelledby="p-away">
+      <header><h2 id="p-away">While you were away</h2>
+        <p>{follows.length ? "Your watchlist" : "The S&P 500"} since {dayOf(from).replace(/ \d+$/, "")}, {clock(from)} ET{rest > 0 && `. ${rest.toLocaleString("en")} more ${rest === 1 ? "filing" : "filings"} below.`}</p>
+        <button onClick={onDismiss}>Got it</button></header>
+      <ol>{top.map((r) => (
+        <li key={r.id}><button onClick={() => onPick(r)}><b>{r.ticker}</b><span className={`call ${r.label ?? ""}`}><Mark r={r} />{r.label === "not_sure" ? "Reported, no clear change" : headline(r)}</span>
+          <span className="why">{detail(r) || r.company}</span></button></li>
+      ))}</ol>
+    </section>
+  );
+}
+
+/** How far a release has got: filed, seen by the watcher, read by the model. */
+function Stages({ r }) {
+  const at = r.label ? 3 : r.status === "queued" ? 1 : 2;
+  return <ol className="stages" aria-label="Progress">{["Filed", "Stored", "Read"].map((s, i) => <li key={s} className={i < at ? "done" : ""}>{s}</li>)}</ol>;
+}
+
 function Company({ r, list, next, onPick }) {
+  const event = isTrade(r) || isNews(r), shares = Math.round(r.shares ?? 0).toLocaleString("en");
   return (
     <section className="pane company on-carbon" aria-label="Selected company" aria-live="polite">
       <header><h2>{r.ticker ?? "New"}</h2>{r.ticker && <FollowButton ticker={r.ticker} />}</header>
       <div className="scroll pad">
         <p className="name">{r.company}</p>
-        <p className="line"><Label r={r} /><time dateTime={r.accepted_at}>{dayOf(r.accepted_at)}, {clock(r.accepted_at)} ET</time></p>
-        {r.quote ? <blockquote><mark>{quote(r)}</mark></blockquote>
+        <p className="line">{event ? <b className="call"><Mark r={r} />{headline(r)}</b> : <Label r={r} />}<time dateTime={r.accepted_at}>{dayOf(r.accepted_at)}, {clock(r.accepted_at)} ET</time></p>
+        {!event && !r.label && <Stages r={r} />}
+        {isTrade(r) ? <p>{r.who} ({r.role}) {r.action === "buy" ? "bought" : "sold"} {shares} shares at about ${(r.value / r.shares).toFixed(2)} each. {r.planned ? "The trade was planned in advance, so it says little about today." : "It wasn’t marked as planned in advance."}</p>
+          : isNews(r) ? <><p>{r.excerpt ?? "Open the filing for the details."}</p>{others(r) && <p className="muted">Also in this filing: {others(r)}.</p>}</>
+          : r.quote ? <blockquote><mark>{quote(r)}</mark></blockquote>
           : <p className="muted">{note(r) || "No sentence in it clearly raises or cuts the forecast, so it makes no call."}</p>}
         {r.seconds_to_see != null && <p className="muted">Spotted {age(r.seconds_to_see)} after filing.</p>}
         {r.url && <p><a href={r.url} target="_blank" rel="noreferrer">Read it on SEC.gov</a></p>}
-        <h3>Its reports</h3>
+        <h3>Its filings</h3>
         <ul className="record">
           {next && <li className="next"><span>{dayText(next.day, { year: "numeric" })}</span><span>Next, going by last year</span></li>}
-          {list.map((x) => <li key={x.id}><button aria-pressed={x === r} onClick={() => onPick(x)}><span>{dayOf(x.accepted_at).split(", ")[1]}</span>
-            <span className={`call ${x.label ?? ""}`}>{x.label && <Pixel name={x.label} size={10} />}{LABELS[x.label]?.text ?? "Unread"}</span></button></li>)}
+          {list.slice(0, 60).map((x) => <li key={x.id}><button aria-pressed={x === r} onClick={() => onPick(x)}><span>{dayOf(x.accepted_at).split(", ")[1]}</span>
+            <span className={`call ${x.label ?? ""}`}><Mark r={x} />{headline(x)}</span></button></li>)}
         </ul>
       </div>
     </section>
@@ -184,18 +239,18 @@ function Row({ ticker, current, onOpen, children }) {
   return <li><button aria-pressed={ticker === current} onClick={() => onOpen(ticker)}><b>{ticker}</b>{children}</button></li>;
 }
 
-function Watchlist({ follows, setFollows, companies, soon, onOpen, current }) {
-  const known = follows.filter((t) => companies.has(t));
+function Watchlist({ follows, setFollows, filed, from, onOpen, current }) {
+  const known = follows.filter((t) => filed.has(t));
   return (
     <section className="pane watch" aria-labelledby="p-watch">
       <h2 id="p-watch">Watchlist <span>{known.length}</span></h2>
       <div className="scroll">
         {known.length ? <ul className="rows">{known.map((t) => {
-          const [last] = companies.get(t), next = soon.find((e) => e.ticker === t);
+          const list = filed.get(t), [last] = list, news = list.filter((r) => Date.parse(r.accepted_at) > from).length;
           return <Row key={t} ticker={t} current={current} onOpen={onOpen}>
-            <span className={`call ${last.label ?? ""}`}>{last.label && <Pixel name={last.label} size={10} />}{shortDay(last.accepted_at)}</span>
-            <span className="end">{next ? `next ~${dayText(next.day)}` : ""}</span></Row>;
-        })}</ul> : <p className="empty">Press Watch on a company to track its reports here.</p>}
+            <span className={`co ${last.label ?? ""}`}><Mark r={last} />{headline(last)}</span>
+            <span className="end">{news ? `${news} new` : shortDay(last.accepted_at)}</span></Row>;
+        })}</ul> : <p className="empty">Press Watch on a company, or type “watch AAPL, MSFT” above to add everything you own.</p>}
         {known.length > 0 && <div className="pad"><NotifySwitch /><button className="more" onClick={() => setFollows([])}>Clear the list</button></div>}
       </div>
     </section>

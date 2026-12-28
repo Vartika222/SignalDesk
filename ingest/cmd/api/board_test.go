@@ -41,7 +41,13 @@ func TestBoard(t *testing.T) {
 		INSERT INTO filings (accession_no, cik, company, items, filed_date, accepted_at, first_seen_at, seen_by, live, status) VALUES
 			('a-1', '01', 'AAA', '2.02', '2026-10-29', '2026-10-29 04:00:00+00', '2026-10-29 04:00:30+00', 'feed', true, 'done'),
 			('c-1', '03', 'New Co', '2.02', '2026-10-29', '2026-10-29 05:00:00+00', '2026-10-29 06:00:00+00', 'sweep', false, 'queued'),
-			('d-1', '04', 'Not followed', '8.01', '2026-10-29', now(), now(), 'feed', true, 'ignored')`); err != nil {
+			('d-1', '04', 'Not followed', '8.01', '2026-10-29', now(), now(), 'feed', true, 'ignored'),
+			('0-e', '02', 'BBB', '5.02,9.01', now(), now(), now() + interval '9 s', 'feed', true, 'ignored'),
+			('0-n', '02', 'BBB', '9.01', now(), now(), now(), 'feed', true, 'ignored');
+		INSERT INTO filings (accession_no, form, cik, company, items, filed_date, accepted_at, seen_by, live, status) VALUES
+			('0-t', '4', '99', 'The seller', '', now(), now() - interval '1 h', 'feed', false, 'done'),
+			('0-g', '4', '99', 'A grant', '', now(), now(), 'feed', false, 'done');
+		INSERT INTO insider_trades VALUES ('0-t', 'sell', '02', 'Doe Jane', 'CEO', 10, 50, true)`); err != nil {
 		t.Fatal(err)
 	}
 	pool, err := pgxpool.New(ctx, url)
@@ -49,8 +55,15 @@ func TestBoard(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	s := &server{db: pool}
+	s := &server{db: pool, watched: filepath.Join(t.TempDir(), "watched.tickers")}
+	watch := func(list string) {
+		if err := os.WriteFile(s.watched, []byte(list), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	watch("BBB 02  # Bbb\n")
 
+	var events []event
 	get := func(path string, code int) []release {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -58,10 +71,14 @@ func TestBoard(t *testing.T) {
 		if w.Code != code {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
 		}
-		var out struct{ Releases []release }
+		var out struct {
+			Releases []release
+			Events   []event
+		}
 		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 			t.Fatal(err)
 		}
+		events = out.Events
 		return out.Releases
 	}
 
@@ -79,14 +96,15 @@ func TestBoard(t *testing.T) {
 	if now[1].Label == nil || now[1].SecondsLag == nil || *now[1].SecondsLag != 30 {
 		t.Fatalf("live row: %+v", now[1])
 	}
-	s.watched = filepath.Join(t.TempDir(), "watched.tickers")
-	if err := os.WriteFile(s.watched, []byte("# S&P 500\nAAA 01  # Aaa\nAAA.B 01  # Aaa\nBBB 02  # Bbb\n"), 0o644); err != nil {
-		t.Fatal(err)
+	if len(events) != 2 || events[0].ID != "0-e" || *events[0].Items != "5.02,9.01" || *events[0].SecondsLag != 9 ||
+		events[1].ID != "0-t-sell" || *events[1].Ticker != "BBB" || events[1].Company != "Bbb" || !*events[1].Planned {
+		t.Fatalf("announcements and trades of watched companies only: %+v", events)
 	}
+	watch("# S&P 500\nAAA 01  # Aaa\nAAA.B 01  # Aaa\nBBB 02  # Bbb\n")
 	if tape := get("/api/tape", 200); len(tape) != 1 || tape[0].Accession != "a-1" || tape[0].Company != "Aaa" {
 		t.Fatalf("the tape holds releases with a current label only: %+v", tape)
 	}
-	os.WriteFile(s.watched, []byte("BBB 02  # Bbb\n"), 0o644)
+	watch("BBB 02  # Bbb\n")
 	if tape := get("/api/tape", 200); len(tape) != 0 {
 		t.Fatalf("a company nobody watches is on the tape: %+v", tape)
 	}

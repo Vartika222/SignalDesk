@@ -37,7 +37,7 @@ func (f *fakeSEC) publish(n, companies int) {
 	defer f.mu.Unlock()
 	now := time.Now().UTC().Truncate(time.Second)
 	f.all = append(f.all, edgar.Filing{CIK: fakeCIK(n % companies), AcceptanceDateTime: &now,
-		AccessionNumber: fmt.Sprintf("0000000001-26-%06d", n)})
+		AccessionNumber: fmt.Sprintf("0000000001-26-%06d", n), Items: "2.02"})
 }
 
 func (f *fakeSEC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -48,6 +48,21 @@ func (f *fakeSEC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch p := r.URL.Path; {
+	case strings.HasPrefix(p, "/cgi-bin/browse-edgar") && r.URL.Query().Get("type") == "4":
+		// One insider sale, listed under the seller and under the company, and one company nobody follows.
+		now := time.Now().UTC()
+		fmt.Fprint(w, `<feed xmlns="http://www.w3.org/2005/Atom">`)
+		for _, cik := range []string{"0000888888", fakeCIK(1)} {
+			fmt.Fprintf(w, `<entry><title>4 - X (%s) (Issuer)</title><summary>&lt;b&gt;Filed:&lt;/b&gt; %s</summary><updated>%s</updated>`+
+				`<category term="4"/><id>urn:accession-number=0000000002-26-000001</id></entry>`, cik, now.Format("2006-01-02"), now.Format(time.RFC3339))
+		}
+		fmt.Fprint(w, `</feed>`)
+	case strings.HasSuffix(p, "/0000000002-26-000001.txt"):
+		fmt.Fprintf(w, `<XML><ownershipDocument><issuer><issuerCik>%s</issuerCik></issuer><reportingOwner><reportingOwnerId>`+
+			`<rptOwnerName>Doe Jane</rptOwnerName></reportingOwnerId></reportingOwner><nonDerivativeTable><nonDerivativeTransaction>`+
+			`<transactionCoding><transactionCode>S</transactionCode></transactionCoding><transactionAmounts><transactionShares><value>10</value>`+
+			`</transactionShares><transactionPricePerShare><value>5</value></transactionPricePerShare></transactionAmounts>`+
+			`</nonDerivativeTransaction></nonDerivativeTable></ownershipDocument></XML>`, fakeCIK(1))
 	case strings.HasPrefix(p, "/cgi-bin/browse-edgar"):
 		fmt.Fprint(w, `<feed xmlns="http://www.w3.org/2005/Atom">`)
 		if r.URL.Query().Get("start") == "0" {
@@ -55,9 +70,9 @@ func (f *fakeSEC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				e := f.all[i]
 				// A co-registrant we do not follow is listed first under the same accession number.
 				for _, cik := range []string{"0000999999", e.CIK} {
-					fmt.Fprintf(w, `<entry><title>8-K - Co %s (%s) (Filer)</title><summary>&lt;b&gt;Filed:&lt;/b&gt; %s Item 2.02: Results</summary>`+
+					fmt.Fprintf(w, `<entry><title>8-K - Co %s (%s) (Filer)</title><summary>&lt;b&gt;Filed:&lt;/b&gt; %s Item %s: x</summary>`+
 						`<updated>%s</updated><category term="8-K"/><id>urn:accession-number=%s</id></entry>`, cik, cik,
-						e.AcceptanceDateTime.Format("2006-01-02"), e.AcceptanceDateTime.Format(time.RFC3339), e.AccessionNumber)
+						e.AcceptanceDateTime.Format("2006-01-02"), e.Items, e.AcceptanceDateTime.Format(time.RFC3339), e.AccessionNumber)
 				}
 			}
 		}
@@ -67,7 +82,7 @@ func (f *fakeSEC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		cols := map[string][]string{}
 		for _, e := range f.all {
 			if e.CIK == cik {
-				for k, v := range map[string]string{"accessionNumber": e.AccessionNumber, "form": "8-K", "items": "2.02",
+				for k, v := range map[string]string{"accessionNumber": e.AccessionNumber, "form": "8-K", "items": e.Items,
 					"filingDate": e.AcceptanceDateTime.Format("2006-01-02"), "primaryDocument": "a.htm",
 					"acceptanceDateTime": e.AcceptanceDateTime.Format(time.RFC3339)} {
 					cols[k] = append(cols[k], v)
@@ -78,7 +93,10 @@ func (f *fakeSEC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"filings": map[string]any{"recent": cols}})
 	case strings.HasSuffix(p, "-index.htm"):
 		fmt.Fprint(w, `<div class="infoHead">Accepted</div><div class="info">2026-01-05 16:05:00</div>`+
-			`<table summary="Document Format Files"><tr><td>1</td><td></td><td><a href="/x/ex.htm">ex.htm</a></td><td>EX-99.1</td></tr></table>`)
+			`<table summary="Document Format Files"><tr><td>1</td><td></td><td><a href="/x/ex.htm">ex.htm</a></td><td>EX-99.1</td></tr>`+
+			`<tr><td>2</td><td></td><td><a href="/x/8k.htm">8k.htm</a></td><td>8-K</td></tr></table>`)
+	case strings.HasSuffix(p, "/8k.htm"):
+		fmt.Fprint(w, `<p>Item 5.02 Departure</p><p>On May 1, 2026, the Chief Executive Officer of Acme notified it that she will leave.</p>`)
 	default:
 		f.seen[p]++
 		fmt.Fprintf(w, "<p>Release %s</p>", p) // unique, as documents are de-duplicated by content
@@ -172,7 +190,7 @@ func TestWatcherSurvivesBeingKilled(t *testing.T) {
 	var done, other, docs, swept int
 	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
 		if err := db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status = 'done'), count(*) FILTER (WHERE status <> 'done'),
-			count(*) FILTER (WHERE seen_by = 'sweep') FROM filings`).Scan(&done, &other, &swept); err != nil {
+			count(*) FILTER (WHERE seen_by = 'sweep') FROM filings WHERE form = '8-K'`).Scan(&done, &other, &swept); err != nil {
 			t.Fatal(err)
 		}
 		if done == crashFilings {
@@ -216,16 +234,23 @@ func TestCatchUpStoresEverythingOnce(t *testing.T) {
 	for n := range 6 {
 		sec.publish(n, crashCompanies)
 	}
+	sec.all[5].Items = "5.02" // the newest one is not about earnings
 	w := newWatcher(c, st, t.TempDir(), follow)
 	w.retry = 50 * time.Millisecond
 	if err := w.catchUp(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var docs int
-	if err := db.QueryRow(ctx, `SELECT count(*) FROM documents`).Scan(&docs); err != nil || docs != 6 {
-		t.Fatalf("stored %d of 6 (%v)", docs, err)
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM documents`).Scan(&docs); err != nil || docs != 5 {
+		t.Fatalf("stored %d of 5 (%v)", docs, err)
 	}
-	if _, err := db.Exec(ctx, `UPDATE filings SET status = 'failed' WHERE accession_no = (SELECT min(accession_no) FROM filings)`); err != nil {
+	var events string
+	if err := db.QueryRow(ctx, `SELECT string_agg(id || ' ' || cik || ' ' || coalesce(items || ' ' || excerpt, action || ' ' || value), ', ' ORDER BY id) FROM events`).
+		Scan(&events); err != nil || events != "0000000001-26-000005 "+fakeCIK(1)+" 5.02 The Chief Executive Officer of Acme notified it that she will leave., 0000000002-26-000001-sell "+fakeCIK(1)+" sell 50" {
+		t.Fatalf("events: %s (%v)", events, err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO filings (accession_no, cik, company, items, filed_date, accepted_at, seen_by, live, status)
+		VALUES ('gone', '1', 'x', '2.02', now(), now(), 'feed', false, 'failed')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.catchUp(ctx); err == nil {
