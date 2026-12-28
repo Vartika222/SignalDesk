@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -14,7 +15,7 @@ import (
 	"signaldesk/ingest/internal/store"
 )
 
-// watcher follows the SEC's feeds of new 8-Ks and Form 4s. For the companies it follows it stores each
+// watcher follows the SEC's feeds of new 8-Ks, Form 4s and 6-Ks. For the companies it follows it stores each
 // earnings release, the opening sentences of every other announcement, and the insider trades.
 //
 // Nothing is lost when it dies: filings are saved to the queue before the poll's mark moves, and a
@@ -25,6 +26,7 @@ type watcher struct {
 	st      *store.Store
 	dataDir string
 	follow  map[string]string // CIK -> ticker
+	foreign map[string]string // the same for companies abroad, which announce on Form 6-K
 
 	every   time.Duration // between polls
 	overlap time.Duration // how far behind the last poll to look again, for filings the feed shows late
@@ -43,7 +45,7 @@ const (
 )
 
 func newWatcher(c *edgar.Client, st *store.Store, dataDir string, follow map[string]string) *watcher {
-	return &watcher{client: c, st: st, dataDir: dataDir, follow: follow, every: 10 * time.Second,
+	return &watcher{client: c, st: st, dataDir: dataDir, follow: follow, foreign: map[string]string{}, every: 10 * time.Second,
 		overlap: 15 * time.Minute, lease: 2 * time.Minute, retry: 30 * time.Second, workers: 8, started: time.Now()}
 }
 
@@ -73,6 +75,9 @@ func (w *watcher) run(ctx context.Context) {
 	slog.Info("watching", "companies", len(w.follow), "every", w.every)
 	loop(w.every, func(ctx context.Context) (bool, error) { return false, w.poll(ctx, announcements) }, "poll")
 	loop(6*w.every, func(ctx context.Context) (bool, error) { return false, w.poll(ctx, insiders) }, "insiders")
+	if len(w.foreign) > 0 {
+		loop(6*w.every, func(ctx context.Context) (bool, error) { return false, w.poll(ctx, abroad) }, "abroad")
+	}
 	loop(6*w.every, func(ctx context.Context) (bool, error) { return false, w.dailySweep(ctx) }, "sweep")
 	for range w.workers {
 		loop(w.every/10, w.work, "queue")
@@ -83,7 +88,11 @@ func (w *watcher) run(ctx context.Context) {
 // catchUp looks once and stores everything new. It fails if an earnings release could not be stored: the caller
 // (the public site's hourly job) then keeps its old mark, so the next run looks for that filing again.
 func (w *watcher) catchUp(ctx context.Context) error {
-	for _, f := range []feed{announcements, insiders} {
+	feeds := []feed{announcements, insiders}
+	if len(w.foreign) > 0 {
+		feeds = append(feeds, abroad)
+	}
+	for _, f := range feeds {
 		if err := w.poll(ctx, f); err != nil {
 			return err
 		}
@@ -114,7 +123,7 @@ func (w *watcher) catchUp(ctx context.Context) error {
 // feed is one of the SEC's lists of new filings, and the name its progress is saved under.
 type feed struct{ form, mark string }
 
-var announcements, insiders = feed{"8-K", "poll"}, feed{"4", "insiders"}
+var announcements, insiders, abroad = feed{"8-K", "poll"}, feed{"4", "insiders"}, feed{"6-K", "abroad"}
 
 // poll saves what is new in the feed, reading back until it overlaps the last successful poll.
 func (w *watcher) poll(ctx context.Context, f feed) error {
@@ -145,7 +154,10 @@ func (w *watcher) poll(ctx context.Context, f feed) error {
 		for _, e := range entries {
 			reached = reached || e.AcceptanceDateTime.Before(last.Add(-w.overlap))
 			_, followed := w.follow[e.CIK]
-			if f == insiders && !(followed && e.Form == "4") {
+			if f == abroad {
+				_, followed = w.foreign[e.CIK]
+			}
+			if f != announcements && !(followed && e.Form == f.form) {
 				continue // thousands a day; unfollowed 8-Ks are kept because they measure our delay
 			}
 			rows = append(rows, store.Seen{
@@ -193,12 +205,13 @@ func (w *watcher) dailySweep(ctx context.Context) error {
 	return w.sweep(ctx, last.Add(-24*time.Hour))
 }
 
-// sweep saves every followed company's 8-Ks and Form 4s filed since then that we do not have yet.
+// sweep saves every followed company's 8-Ks and Form 4s, or 6-Ks, filed since then that we do not have yet.
 func (w *watcher) sweep(ctx context.Context, since time.Time) error {
 	began := time.Now().Round(0)
 	// A filing accepted in the evening carries the next business day's date, never an earlier one.
 	day := since.UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour)
 	sel := edgar.Selection{PerForm: map[string]int{"8-K": 0, "4": 0}, Since: day}
+	selAbroad := edgar.Selection{PerForm: map[string]int{"6-K": 0}, Since: day}
 	var queued, failed atomic.Int64
 	var wg sync.WaitGroup
 	ciks := make(chan string)
@@ -207,7 +220,11 @@ func (w *watcher) sweep(ctx context.Context, since time.Time) error {
 		go func() {
 			defer wg.Done()
 			for cik := range ciks {
-				n, err := w.sweepCompany(ctx, cik, sel)
+				which := sel
+				if w.foreign[cik] != "" {
+					which = selAbroad
+				}
+				n, err := w.sweepCompany(ctx, cik, which)
 				queued.Add(int64(n))
 				if err != nil && ctx.Err() == nil {
 					slog.Error("sweep", "cik", cik, "err", err)
@@ -217,6 +234,9 @@ func (w *watcher) sweep(ctx context.Context, since time.Time) error {
 		}()
 	}
 	for cik := range w.follow {
+		ciks <- cik
+	}
+	for cik := range w.foreign {
 		ciks <- cik
 	}
 	close(ciks)
@@ -267,6 +287,8 @@ func (w *watcher) work(ctx context.Context) (bool, error) {
 	jobCtx, cancel := context.WithTimeout(ctx, w.lease*3/4)
 	defer cancel()
 	switch f := (edgar.Filing{CIK: j.CIK, AccessionNumber: j.AccessionNo, Form: j.Form, Items: j.Items, FilingDate: j.FiledDate}); {
+	case f.Form == "6-K":
+		err = w.storeForeign(jobCtx, j.Company, f)
 	case f.Form == "4":
 		err = w.storeTrades(jobCtx, f)
 	case f.HasItem(earningsItem):
@@ -284,7 +306,7 @@ func (w *watcher) work(ctx context.Context) (bool, error) {
 		wait := min(w.retry<<(j.Attempts-1), 30*time.Minute)
 		return true, w.st.Retry(ctx, j.AccessionNo, err, wait, final)
 	}
-	slog.Info("stored", "ticker", w.follow[j.CIK], "form", j.Form, "accession", j.AccessionNo)
+	slog.Info("stored", "ticker", w.follow[j.CIK]+w.foreign[j.CIK], "form", j.Form, "accession", j.AccessionNo)
 	return true, w.st.Finish(ctx, j.AccessionNo)
 }
 
@@ -314,6 +336,33 @@ func (w *watcher) storeExcerpt(ctx context.Context, f edgar.Filing) error {
 		return err
 	}
 	return w.st.SaveExcerpt(ctx, f.AccessionNumber, edgar.Excerpt(body, f.Items))
+}
+
+// storeForeign keeps how a 6-K tells its news: in the letter attached to it, or else in the form itself.
+func (w *watcher) storeForeign(ctx context.Context, company string, f edgar.Filing) error {
+	if _, err := w.st.UpsertCompany(ctx, f.CIK, w.foreign[f.CIK], company); err != nil {
+		return err
+	}
+	body, err := w.client.Get(ctx, f.IndexURL())
+	if err != nil {
+		return err
+	}
+	index, err := edgar.ParseIndex(body)
+	if err != nil {
+		return err
+	}
+	text := ""
+	for _, kind := range []string{"EX-99.1", "6-K"} {
+		doc, ok := index.FindExhibit(kind, kind[:min(len(kind), 5)])
+		if !ok || text != "" || strings.HasSuffix(doc.Name, ".pdf") {
+			continue
+		}
+		if body, err = w.client.Get(ctx, f.DocURL(doc.Name)); err != nil {
+			return err
+		}
+		text = edgar.LetterExcerpt(body)
+	}
+	return w.st.SaveExcerpt(ctx, f.AccessionNumber, text)
 }
 
 func (w *watcher) storeTrades(ctx context.Context, f edgar.Filing) error {

@@ -29,12 +29,16 @@ var (
 
 const excerptLen = 300
 
+// paragraphs returns a filing's text, one paragraph a line.
+func paragraphs(doc []byte) []string {
+	s := reSpace.ReplaceAllString(reScript.ReplaceAllString(string(doc), ""), " ") // line breaks in the source mean nothing
+	return strings.Split(html.UnescapeString(reTag.ReplaceAllString(reBlock.ReplaceAllString(s, "\n"), "")), "\n")
+}
+
 // Excerpt returns how an 8-K tells its most important subject: the first real sentences under that item, or
 // under the next one, shortened. It is empty when none are found.
 func Excerpt(doc []byte, items string) string {
-	s := reSpace.ReplaceAllString(reScript.ReplaceAllString(string(doc), ""), " ") // line breaks in the source mean nothing
-	s = html.UnescapeString(reTag.ReplaceAllString(reBlock.ReplaceAllString(s, "\n"), ""))
-	lines, have := strings.Split(s, "\n"), strings.Split(items, ",")
+	lines, have := paragraphs(doc), strings.Split(items, ",")
 	for _, item := range itemOrder {
 		if slices.Contains(have, item) {
 			if text := under(item, lines); text != "" {
@@ -60,13 +64,56 @@ func under(item string, lines []string) string {
 		if !inside || len(line) < 60 || !strings.ContainsAny(line[len(line)-3:], ".:;") || !reVerb.MatchString(line) || reFiller.MatchString(line[:min(len(line), 200)]) {
 			continue
 		}
-		line = reDefined.ReplaceAllString(reLead.ReplaceAllString(line, ""), "")
-		if r := []rune(line); len(r) > excerptLen {
-			line = string(r[:excerptLen])
-			line = strings.TrimRight(line[:strings.LastIndex(line, " ")], " ,;:(") + "…"
+		return shorten(line)
+	}
+	return ""
+}
+
+func shorten(line string) string {
+	line = reDefined.ReplaceAllString(reLead.ReplaceAllString(line, ""), "")
+	if r := []rune(line); len(r) > excerptLen {
+		line = string(r[:excerptLen])
+		line = strings.TrimRight(line[:strings.LastIndex(line, " ")], " ,;:(") + "…"
+	}
+	return capital(line)
+}
+
+func capital(s string) string {
+	first, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(first)) + s[n:]
+}
+
+var (
+	reSubject = regexp.MustCompile(`^(?i:sub(?:ject)?)\s*[:.\-–]+\s*(.*)`)
+	// Subjects that say nothing about the news.
+	reVague = regexp.MustCompile(`(?i)^(general )?(disclosure|intimation|announcement|press release|outcome)?( of| for)?[. ]*$|regulation|SEBI|^$`)
+	// "We wish to inform you that ", and letters that open with an earlier letter.
+	reInform = regexp.MustCompile(`(?i)^(in (?:continuation|furtherance|reference|terms|compliance)[^,]*(?:, 20\d\d)?[^,]*, )?(?:(?:this is|we wish|we would like|please note|we hereby)\s*(?:to )?(?:further )?(?:inform|intimate|submit)?\s*(?:you )?(?:the exchanges? )?that )(?:today,? (?:i\.e\. )?(?:on )?[A-Z][a-z]+ \d+, \d{4},? )?(?:pursuant to[^,]*, )?`)
+	reBoiler = regexp.MustCompile(`(?i)indicate by check|exact name of|securities exchange act|has made the below|hereby furnish|rule 101|is attached to this|at the below links|registered office|for the month|for your information|@|https?:|tel(ephone)?[.: ]|\bCIN\b`)
+)
+
+// LetterExcerpt returns the news in a 6-K, which is mostly a letter to the stock exchanges: its subject, if that
+// says something, and the first real sentences. It is empty when none are found.
+func LetterExcerpt(doc []byte) string {
+	subject, wait := "", false
+	for _, line := range paragraphs(doc) {
+		line = strings.TrimSpace(reSpace.ReplaceAllString(line, " "))
+		if m := reSubject.FindStringSubmatch(line); m != nil {
+			subject, wait = m[1], m[1] == "" // sometimes it follows on its own line
+			continue
 		}
-		first, n := utf8.DecodeRuneInString(line)
-		return string(unicode.ToUpper(first)) + line[n:]
+		if wait && line != "" {
+			subject, wait = line, false
+			continue
+		}
+		if len(line) < 60 || !reVerb.MatchString(line) || reBoiler.MatchString(line) || reFiller.MatchString(line[:min(len(line), 200)]) {
+			continue
+		}
+		line = reInform.ReplaceAllString(line, "")
+		if subject = strings.TrimRight(subject, " .:"); subject != "" && len(subject) < 160 && !reVague.MatchString(subject) {
+			line = subject + ". " + capital(line)
+		}
+		return shorten(line)
 	}
 	return ""
 }

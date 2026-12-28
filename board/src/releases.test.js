@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { EXAMPLES, age, arrived, away, byCompany, columns, command, counts, dayText, detail, expected, feed, findTicker, fresh, headline, merge, note, quote, recent, visit, weekOf, weeks, weight } from "./releases.js";
+import { NOTABLE, trades, EXAMPLES, age, arrived, away, byCompany, columns, command, counts, dayText, detail, expected, feed, findTicker, fresh, headline, merge, note, quote, recent, visit, weekOf, weeks, weight } from "./releases.js";
 
 const day = [{ id: "c", label: "raised" }, { id: "b", label: null }, { id: "a", label: "not_sure" }]; // newest first
 
@@ -158,4 +158,25 @@ test("a pasted list of holdings becomes a watchlist", () => {
   const list = [{ ticker: "AAPL", name: "Apple" }, { ticker: "BRK.B", name: "Berkshire" }, { ticker: "MU", name: "Micron" }];
   assert.deepEqual(command(list, "watch aapl, BRK.B\nMU aapl TCS"), { watch: ["AAPL", "BRK.B", "MU"], unknown: ["TCS"] });
   assert.deepEqual(command(list, "watchlist"), { filter: "watch" });
+});
+
+test("trades that one company's insiders filed on one day are one row", () => {
+  const cfo = { ...sale, id: "s2", who: "Rao", role: "CHIEF FINANCIAL OFFICER", value: 1e6, accepted_at: ago(3) }, first = { ...sale, who: "Doe" };
+  const other = [{ ...cfo, id: "buy", action: "buy" }, { ...cfo, id: "plan", planned: true }, { ...cfo, id: "before", accepted_at: ago(30) }, { ...cfo, id: "nke", ticker: "NKE" }];
+  const rows = feed([], [first, cfo, ...other]);
+  assert.deepEqual(rows.map((r) => r.id).sort(), ["before", "buy", "nke", "plan", "s"]);
+  const row = rows.find((r) => r.id === "s");
+  assert.equal(headline(row), "2 insiders sold $3.15M");
+  assert.equal(detail(row), "CEO, Chief Financial Officer");
+  assert.deepEqual(trades(row).map((t) => [t.id, t.value]), [["s", 2_145_678], ["s2", 1e6]]);
+  assert.equal(first.value, 2_145_678, "the original is left alone");
+});
+
+test("a letter from abroad is named by its words", () => {
+  const is = (excerpt) => headline({ items: "6-K", excerpt });
+  assert.equal(is("The RBI has approved appointment of Mr. Bagchi as the Managing Director & Chief Executive Officer"), "Top job changes hands");
+  assert.equal(is("The United States Food and Drug Administration (USFDA) completed a Pre-Approval Inspection"), "Drug approval or inspection");
+  assert.equal(is("Intimation of Earnings call. Acme will announce results for the quarter ended"), "Investor calendar");
+  assert.equal(is(undefined), "Announcement");
+  assert.ok(weight({ items: "6-K", excerpt: "allotted 7,050 equity shares" }) < NOTABLE);
 });

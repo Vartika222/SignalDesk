@@ -3,7 +3,7 @@ import { detail, feed, fresh, headline, isNews, isTrade, recent, visit } from ".
 import { Pixel } from "./pixels.jsx";
 import { useTape } from "./ui.jsx";
 
-/** State kept in this browser and shared between its tabs. There are no accounts. */
+/** State kept in this browser and shared between its tabs. Signed-in people's watchlist is copied to their account: account.jsx. */
 export function useStored(key, initial) {
   const name = `signaldesk.${key}`;
   const read = () => { try { return JSON.parse(localStorage.getItem(name)) ?? initial; } catch { return initial; } };

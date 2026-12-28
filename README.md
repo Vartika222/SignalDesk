@@ -7,7 +7,7 @@ within a minute, then say whether it raised or lowered its forecast, with the ex
 
 **[Open the terminal](https://vartika222.github.io/SignalDesk/?page=terminal)** ([about it](https://vartika222.github.io/SignalDesk/)):
 S&P 500 earnings releases since January 2026 and who raised or cut their forecast, plus every company
-announcement and insider trade of the last 90 days, a watchlist, what you
+announcement and insider trade of the last 90 days, the news of five large Indian companies, a watchlist, what you
 missed since your last visit, and who probably reports next. The site also has all 55 graded RAG answers, mistakes included.
 
 Research only. Not investment advice.
@@ -40,6 +40,13 @@ flowchart LR
     style gap fill:none,stroke:none
     %% gap: GitHub draws its zoom buttons over the bottom right corner
 ```
+
+Infosys, Wipro, HDFC Bank, ICICI Bank and Dr. Reddy's also trade in New York, so their news reaches the SEC too
+(Form 6-K), often a day or more after India's exchanges have it. Those exchanges forbid automated collection. These
+five get no raised or lowered calls: the rule was never tested on them.
+
+**Accounts** (Google sign-in, to carry a watchlist between devices) are built but not switched on:
+[how to, and what protects people](docs/accounts-setup.md).
 
 ## Results so far
 

@@ -48,6 +48,16 @@ func (f *fakeSEC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch p := r.URL.Path; {
+	case strings.HasPrefix(p, "/cgi-bin/browse-edgar") && r.URL.Query().Get("type") == "6-K":
+		now := time.Now().UTC()
+		fmt.Fprint(w, `<feed xmlns="http://www.w3.org/2005/Atom">`)
+		for i, cik := range []string{"0000888888", "0000007777"} { // the first is one nobody follows
+			fmt.Fprintf(w, `<entry><title>6-K - Abroad Ltd (%s) (Filer)</title><summary>&lt;b&gt;Filed:&lt;/b&gt; %s</summary><updated>%s</updated>`+
+				`<category term="6-K"/><id>urn:accession-number=0000000003-26-00000%d</id></entry>`, cik, now.Format("2006-01-02"), now.Format(time.RFC3339), i)
+		}
+		fmt.Fprint(w, `</feed>`)
+	case strings.Contains(p, "/000000000326000001/") && strings.HasSuffix(p, "/ex.htm"):
+		fmt.Fprint(w, `<p>We wish to inform you that the Company has received a tax order for the year 2023.</p>`)
 	case strings.HasPrefix(p, "/cgi-bin/browse-edgar") && r.URL.Query().Get("type") == "4":
 		// One insider sale, listed under the seller and under the company, and one company nobody follows.
 		now := time.Now().UTC()
@@ -236,6 +246,7 @@ func TestCatchUpStoresEverythingOnce(t *testing.T) {
 	}
 	sec.all[5].Items = "5.02" // the newest one is not about earnings
 	w := newWatcher(c, st, t.TempDir(), follow)
+	w.foreign["0000007777"] = "ABRD"
 	w.retry = 50 * time.Millisecond
 	if err := w.catchUp(ctx); err != nil {
 		t.Fatal(err)
@@ -246,7 +257,7 @@ func TestCatchUpStoresEverythingOnce(t *testing.T) {
 	}
 	var events string
 	if err := db.QueryRow(ctx, `SELECT string_agg(id || ' ' || cik || ' ' || coalesce(items || ' ' || excerpt, action || ' ' || value), ', ' ORDER BY id) FROM events`).
-		Scan(&events); err != nil || events != "0000000001-26-000005 "+fakeCIK(1)+" 5.02 The Chief Executive Officer of Acme notified it that she will leave., 0000000002-26-000001-sell "+fakeCIK(1)+" sell 50" {
+		Scan(&events); err != nil || events != "0000000001-26-000005 "+fakeCIK(1)+" 5.02 The Chief Executive Officer of Acme notified it that she will leave., 0000000002-26-000001-sell "+fakeCIK(1)+" sell 50, 0000000003-26-000001 0000007777 6-K The Company has received a tax order for the year 2023." {
 		t.Fatalf("events: %s (%v)", events, err)
 	}
 	if _, err := db.Exec(ctx, `INSERT INTO filings (accession_no, cik, company, items, filed_date, accepted_at, seen_by, live, status)

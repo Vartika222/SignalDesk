@@ -53,8 +53,8 @@ export function useTape() {
 }
 
 const NAV = DEMO
-  ? { terminal: "Terminal", answers: "Answers" }
-  : { terminal: "Terminal", ask: "Ask" };
+  ? { terminal: "Terminal", answers: "Answers", account: "Account" }
+  : { terminal: "Terminal", ask: "Ask", account: "Account" };
 /** The app has /terminal, the demo ?page=terminal. Asking needs the local model, so the demo links to saved answers. */
 export const pageLink = (name) => (DEMO ? `?page=${name === "ask" ? "answers" : name}` : `/${name}`);
 

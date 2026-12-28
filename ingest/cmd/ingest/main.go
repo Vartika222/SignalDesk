@@ -27,6 +27,7 @@ import (
 type config struct {
 	tickers  []string
 	ciks     map[string]string // ticker -> CIK from the tickers file; wins over today's ticker map
+	foreign  map[string]string // ticker -> CIK of the companies that announce on Form 6-K
 	forms    map[string]int
 	since    time.Time
 	dataDir  string
@@ -56,6 +57,7 @@ func parseFlags() (config, error) {
 	var cfg config
 	tickers := flag.String("tickers", "", "comma-separated tickers")
 	tickersFile := flag.String("tickers-file", "", "file with one ticker per line, optionally followed by its CIK (# comments ok)")
+	foreignFile := flag.String("foreign-file", "", "with -watch: file of TICKER CIK lines, foreign companies that announce on Form 6-K")
 	forms := flag.String("forms", "10-K:1,10-Q:2,8-K:2", "FORM:N pairs, newest N of each (0 = all)")
 	since := flag.String("since", "", "only filings on or after YYYY-MM-DD (fetches older history pages); with -watch: look back this far first")
 	flag.StringVar(&cfg.dataDir, "data-dir", envOr("DATA_DIR", "data"), "raw file directory")
@@ -79,6 +81,15 @@ func parseFlags() (config, error) {
 		}
 		if cfg.tickers, cfg.ciks, err = parseTickersFile(string(b), cfg.tickers); err != nil {
 			return cfg, fmt.Errorf("%s: %w", *tickersFile, err)
+		}
+	}
+	if *foreignFile != "" {
+		b, err := os.ReadFile(*foreignFile)
+		if err != nil {
+			return cfg, err
+		}
+		if _, cfg.foreign, err = parseTickersFile(string(b), nil); err != nil {
+			return cfg, fmt.Errorf("%s: %w", *foreignFile, err)
 		}
 	}
 	if len(cfg.tickers) == 0 {
@@ -133,6 +144,9 @@ func run(ctx context.Context, cfg config) error {
 			follow[cik] = t
 		}
 		w := newWatcher(client, st, cfg.dataDir, follow)
+		for t, cik := range cfg.foreign {
+			w.foreign[cik] = t
+		}
 		if !cfg.since.IsZero() {
 			if err := w.sweep(ctx, cfg.since); err != nil {
 				return err

@@ -15,9 +15,10 @@ from signaldesk.clarity import VERSION
 
 
 def companies(watched: str) -> dict[str, tuple[str, str]]:
-    """CIK -> (ticker, name) from the file the watcher follows: "AAPL 0000320193  # Apple Inc."."""
+    """CIK -> (ticker, name) from the files the watcher follows, commas between:
+    "AAPL 0000320193  # Apple Inc."."""
     out: dict[str, tuple[str, str]] = {}
-    for line in Path(watched).read_text().splitlines():
+    for line in "\n".join(Path(p).read_text() for p in str(watched).split(",")).splitlines():
         entry, _, name = line.partition("#")
         f = entry.split()
         if len(f) >= 2:
@@ -50,7 +51,8 @@ def export(conn: psycopg.Connection, since: str, watched: dict[str, tuple[str, s
     releases = {r["id"]: r for r in (old or {}).get("releases", [])}
     for id_, cik, at, url, label, quote, check in rows:
         ticker, name = watched[cik]
-        releases[id_] = {"id": id_, "ticker": ticker, "company": name, "accepted_at": at.isoformat(),
+        releases[id_] = {"id": id_, "ticker": ticker, "company": name,
+                         "accepted_at": at.astimezone(UTC).isoformat(),
                          "status": "done", "url": url, "label": label, "quote": quote, "check": check}
     cutoff = datetime.now(UTC) - timedelta(days=90)  # as in board.go
     events = {e["id"]: e for e in (old or {}).get("events", [])
@@ -60,10 +62,11 @@ def export(conn: psycopg.Connection, since: str, watched: dict[str, tuple[str, s
                FROM events WHERE cik = ANY(%s) AND accepted_at > %s""", (list(watched), cutoff)):
         ticker, name = watched[cik]
         names = ("url", "items", "action", "who", "role", "shares", "value", "planned", "excerpt")
-        events[id_] = {"id": id_, "ticker": ticker, "company": name, "accepted_at": at.isoformat(),
+        events[id_] = {"id": id_, "ticker": ticker, "company": name,
+                       "accepted_at": at.astimezone(UTC).isoformat(),
                        **{k: v for k, v in zip(names, rest, strict=True) if v is not None}}
     polled = conn.execute("SELECT at FROM watch_state WHERE name = 'poll'").fetchone()
-    return {"updated": polled[0].isoformat() if polled else (old or {}).get("updated"),
+    return {"updated": polled[0].astimezone(UTC).isoformat() if polled else (old or {}).get("updated"),
             "releases": _newest_first(releases), "events": _newest_first(events)}
 
 
@@ -78,4 +81,4 @@ def seed(conn: psycopg.Connection, published: dict) -> None:
                ON CONFLICT DO NOTHING""", published["releases"])
         cur.executemany("""INSERT INTO watch_state (name, at) VALUES (%s, %s)
                            ON CONFLICT (name) DO UPDATE SET at = EXCLUDED.at""",
-                        [(name, published["updated"]) for name in ("poll", "insiders", "sweep")])
+                        [(name, published["updated"]) for name in ("poll", "insiders", "abroad", "sweep")])

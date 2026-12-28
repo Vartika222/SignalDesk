@@ -24,3 +24,22 @@ func TestExcerpt(t *testing.T) {
 		t.Errorf("made up %q", got)
 	}
 }
+
+func TestLetterExcerpt(t *testing.T) {
+	letter := func(subject, text string) []byte {
+		return []byte(`<p>Exhibit 99</p><p>11, Wall Street, New York, NY 10005, United States of America, by post</p><p>Email: mail@acme.com is how we are reached, or by post</p>` +
+			`<p>Dear Sir,</p><p>Sub:</p><p>` + subject + `</p><p>` + text + `</p><p>This is for your information and records, as it is required.</p>`)
+	}
+	const text = "This is to inform you that based on advice, the Board has appointed Ms. Rao as Chief Financial Officer of the Bank."
+	for subject, want := range map[string]string{
+		"Appointment of the CFO": "Appointment of the CFO. Based on advice, the Board has appointed Ms. Rao as Chief Financial Officer of the Bank.",
+		"Disclosure under Regulation 30 of the SEBI (Listing Obligations) Regulations": "Based on advice, the Board has appointed Ms. Rao as Chief Financial Officer of the Bank.",
+	} {
+		if got := LetterExcerpt(letter(subject, text)); got != want {
+			t.Errorf("%s: %q", subject, got)
+		}
+	}
+	if got := LetterExcerpt([]byte("<p>Dear Sir,</p><p>Call mail@acme.com, who is there to answer all of your many questions.</p>")); got != "" {
+		t.Errorf("made up %q", got)
+	}
+}

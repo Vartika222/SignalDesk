@@ -1,7 +1,6 @@
 /* Signal Desk: one stylesheet for every page. Every colour, size and radius comes from the "Visual" design file:
    cream paper, thin serif headings, mono for everything else, small yellow marks, flat hairlines. The file is light
    only, so the dark theme is its own carbon panel, used for the whole page. */
-@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400&family=IBM+Plex+Mono:wght@300;400;500&display=swap");
 
 :root {
   --vellum: #f6f6f4; --paper: #ffffff; --ink: #000000; --carbon: #2c2c26; --ash: #d0d0c8; --olive: #57584b; --lichen: #6d6e5e;
@@ -9,7 +8,7 @@
   color-scheme: light;
   --bg: var(--vellum); --panel: var(--paper); --hover: var(--bone); --line: var(--ash); --line-strong: var(--lichen);
   --text: var(--ink); --dim: var(--lichen); --fill: var(--carbon); --on-fill: var(--paper);
-  --serif: "Fraunces", "Instrument Serif", ui-serif, Georgia, serif;
+  --serif: "Fraunces Variable", "Fraunces", "Instrument Serif", ui-serif, Georgia, serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --track: -0.067em;
   --radius: 3px; --radius-cards: 8px;
@@ -54,7 +53,7 @@ code { font: inherit; font-size: .92em; background: var(--hover); padding: 1px 5
 .site-nav a { font-size: 14px; text-decoration: none; padding: 10px; border-radius: var(--radius); }
 .site-nav a:hover { background: var(--hover); }
 .site-nav a[aria-current="page"] { font-weight: 500; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
-@media (max-width: 640px) { .topbar { padding: 6px 12px; } .site-nav a, .theme { padding: 10px 7px; } .theme::after { content: none !important; } }
+@media (max-width: 640px) { .topbar { padding: 6px 12px; flex-wrap: wrap; } .topbar .wordmark { white-space: nowrap; } .site-nav a, .theme { padding: 10px 7px; } .theme::after { content: none !important; } }
 
 /* ---------- Type: thin serif for headings only ---------- */
 .overline { font-size: 12px; font-weight: 500; line-height: 1.4; text-transform: uppercase; color: var(--dim); margin: 0 0 16px; }

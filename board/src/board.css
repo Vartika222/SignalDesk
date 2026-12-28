@@ -134,7 +134,7 @@ button.px[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset:
 .terminal { display: grid; height: 100dvh; min-height: 620px; font-size: 14px; line-height: 1.4; background: var(--line); gap: 1px; font-variant-numeric: tabular-nums;
   grid-template-columns: minmax(0, 1.7fr) minmax(300px, .85fr) minmax(280px, .75fr);
   grid-template-rows: auto auto auto auto minmax(0, 1fr) minmax(190px, 26vh) auto;
-  grid-template-areas: "bar bar bar" "problem problem problem" "away away away" "keys keys keys" "tape company watch" "trend company soon" "help help help"; }
+  grid-template-areas: "bar bar bar" "problem problem problem" "away away away" "keys keys keys" "tape company side" "trend company side" "help help help"; }
 .terminal.booting { display: block; padding: 24px; background: var(--bg); }
 .terminal :where(button) { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
 .terminal :focus-visible { outline-offset: -2px; }
@@ -147,7 +147,7 @@ button.px[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset:
 .command:focus-within { border-color: var(--text); box-shadow: inset 0 -2px 0 var(--text); }
 .command input { flex: 1; min-width: 0; min-height: 32px; font-size: 14px; background: none; border: 0; padding: 4px 0; outline: 0; caret-color: var(--text); }
 .command button { align-self: stretch; padding: 0 14px; background: var(--fill); color: var(--on-fill); font-weight: 500; }
-.bar-links { display: flex; align-items: center; gap: 4px; } .bar-links a { padding: 6px 8px; text-decoration: none; border-radius: var(--radius); } .bar-links a:hover { background: var(--hover); }
+.terminal .wordmark { white-space: nowrap; } .bar-links { display: flex; align-items: center; gap: 4px; } .bar-links a { padding: 6px 8px; text-decoration: none; border-radius: var(--radius); } .bar-links a:hover { background: var(--hover); }
 .state { display: flex; align-items: center; gap: 16px; color: var(--dim); white-space: nowrap; }
 .feed-state::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border: 1px solid var(--dim); }
 .feed-state.on::before { background: var(--yellow); border-color: var(--text); }
@@ -165,7 +165,7 @@ button.px[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset:
 .away header button { margin-left: auto; text-decoration: underline; text-underline-offset: 3px; }
 .away ol { list-style: none; margin: 0; padding: 0; display: flex; border-top: 1px solid var(--line); } .away li { flex: 1; min-width: 0; } .away li + li { border-left: 1px solid var(--line); }
 .away li button { display: grid; gap: 3px; width: 100%; height: 100%; padding: 8px 12px; align-content: start; } .away li button:hover { background: var(--hover); }
-.away b { font: 300 20px/1.1 var(--mono); letter-spacing: -0.025em; } .away .why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--dim); }
+.away .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); } .away b { font-weight: 500; color: var(--text); margin-right: 6px; } .away .why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--dim); }
 .away .call, .company .line .call { color: var(--text); }
 
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -178,13 +178,14 @@ button.px[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset:
 
 .tape { grid-area: tape; }
 .tape table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.tape th { position: sticky; top: 0; z-index: 1; text-align: left; font-weight: 400; color: var(--dim); background: var(--bg); padding: 5px 0 5px 12px; box-shadow: 0 1px 0 var(--line); width: 66px; }
-.tape th.t { width: 58px; } .tape th.co { width: 20%; } .tape th:nth-child(5) { width: 250px; } .tape th.qt { width: auto; }
+.tape th { position: sticky; top: 0; z-index: 1; text-align: left; font-weight: 400; color: var(--dim); background: var(--bg); padding: 0 0 0 12px; height: 30px; box-shadow: 0 1px 0 var(--line); }
+.tape th.t { width: 58px; } .tape th.tk { width: 64px; } .tape th.co { width: 21%; } .tape th.wh { width: 240px; }
+.tape .date th { top: 30px; height: 28px; color: var(--text); background: var(--hover); box-shadow: none; }
 .tape td { padding: 3px 0 3px 12px; height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tape td.call { display: table-cell; } .tape td.call svg { margin-right: 6px; }
 .tape td button { font-weight: 500; }
-.tape td.t, .tape td.qt, .tape td:first-child { color: var(--dim); }
-.tape tr { cursor: pointer; scroll-margin: 32px 0 4px; } .tape tbody tr:hover { background: var(--hover); }
+.tape td.t, .tape td.qt { color: var(--dim); } .tape td:last-child { padding-right: 12px; }
+.tape tr[aria-selected] { cursor: pointer; scroll-margin: 62px 0 4px; } .tape tbody tr[aria-selected]:hover { background: var(--hover); }
 .tape tbody tr:hover td { color: var(--text); }
 .tape tr[aria-selected="true"], .tape tr[aria-selected="true"]:hover { background: var(--fill); } .tape tr[aria-selected="true"] td, .tape tr[aria-selected="true"]:hover td { color: var(--on-fill); }
 .tape tr[aria-selected="true"] td:first-child { box-shadow: inset 4px 0 0 var(--yellow); }
@@ -211,7 +212,7 @@ button.px[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset:
 .record button:hover, .rows button:hover { background: var(--hover); } .rows button:hover span { color: var(--text); } .record .next { color: var(--dim); }
 .record button[aria-pressed="true"], .rows button[aria-pressed="true"] b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 
-.watch { grid-area: watch; } .soon { grid-area: soon; }
+.side { grid-area: side; display: flex; flex-direction: column; gap: 1px; min-width: 0; min-height: 0; background: var(--line) !important; } .side .pane { flex: 1; background: var(--bg); } .side .watch.none { flex: none; }
 .rows button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 12px; }
 .rows b { flex: none; width: 5ch; font-weight: 500; } .rows .co { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); } .rows .co svg { margin-right: 6px; }
 .rows .end { margin-left: auto; color: var(--dim); white-space: nowrap; }
@@ -231,14 +232,18 @@ button.px[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset:
 
 @media (max-width: 1100px) {
   .terminal { height: auto; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: none;
-    grid-template-areas: "bar bar" "problem problem" "away away" "keys keys" "tape company" "trend watch" "soon soon" "help help"; }
-  .away ol { flex-direction: column; } .away li + li { border-left: 0; border-top: 1px solid var(--line); } .away li button { grid-template-columns: 6ch 30ch minmax(0, 1fr); align-items: baseline; } .away b { font: inherit; font-weight: 500; }
-  .tape, .company { height: 68vh; } .trend, .watch { height: 260px; } .soon { height: 300px; } .tape .qt { display: none; }
+    grid-template-areas: "bar bar" "problem problem" "away away" "keys keys" "tape company" "trend side" "help help"; }
+  .away ol { flex-direction: column; } .away li + li { border-left: 0; border-top: 1px solid var(--line); } .away li button { grid-template-columns: 24ch 32ch minmax(0, 1fr); align-items: baseline; }
+  .tape, .company { height: 68vh; } .trend, .side { height: 420px; } .tape .qt { display: none; }
 }
 @media (max-width: 700px) {
-  .terminal { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "problem" "away" "keys" "company" "tape" "watch" "trend" "soon" "help"; }
+  .terminal { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "problem" "away" "keys" "company" "tape" "side" "trend" "help"; }
   .bar { flex-wrap: wrap; } .command { order: 1; flex-basis: 100%; } .command input { font-size: 16px; min-height: 44px; } .bar-links { margin-left: auto; } .state { order: 2; } .now, .tape .co, .help > :not(.fine), .keys kbd { display: none; }
-  .away li button { grid-template-columns: 6ch minmax(0, 1fr); } .away .why { grid-column: 2; } .state { flex-wrap: wrap; } .tape th:nth-child(5) { width: auto; }
-  .company { height: 330px; } .watch { height: 220px; }
+  .away li button { grid-template-columns: minmax(0, 1fr); } .state { flex-wrap: wrap; } .tape th.wh { width: auto; }
+  .company { height: 330px; } .trend { height: 260px; }
 }
 @media (pointer: coarse) { .tape td { height: 44px; } .rows button, .record li > button, .keys button { min-height: 44px; align-items: center; } .bar-links a { padding: 12px 8px; } }
+
+/* ---------- Account ---------- */
+.account .card { display: grid; gap: 16px; justify-items: start; } .account .card p { margin: 0; } .account .row { display: flex; flex-wrap: wrap; gap: 12px; }
+.account h2 { font: 500 16px/1.4 var(--mono); letter-spacing: inherit; margin: 40px 0 8px; } .account ul { margin: 0; padding-left: 20px; }

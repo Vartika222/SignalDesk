@@ -64,15 +64,39 @@ const ITEMS = {
   "2.03": ["Took on debt", 30], "3.02": ["Sold shares privately", 30], "3.03": ["Shareholder rights change", 25], "5.03": ["Changed its bylaws", 15], "5.07": ["Shareholder vote", 15],
   "7.01": ["Investor update", 10], "8.01": ["Other announcement", 10],
 };
+/** A foreign company's 6-K has no item numbers, only a letter: its words decide, the first that fit. */
+const ABROAD = "6-K";
+const TOPICS = [
+  [/earnings call|conference call|investor conference|investor presentation|recordings?\b|transcript|meeting of the board .*(scheduled|will be) (to be )?held|board meeting for approval|trading window|postal ballot|e-voting|will announce results/i, "Investor calendar", 10],
+  [/(financial )?results (of operations )?for the (quarter|half|nine|year)|Q\d revenue|quarter ended .*results/i, "Reported results", 60],
+  [/(chief executive|chief financial|managing director|\bCEO\b|\bCFO\b).*(appoint|resign|superannuat|vacated|step)|(appoint|resign|superannuat|vacated|step).*(chief executive|chief financial|managing director|\bCEO\b|\bCFO\b)/i, "Top job changes hands", 75],
+  [/appoint|resign|superannuat|senior management/i, "Director or executive change", 45],
+  [/USFDA|food (and|&) drug|biosimilar|out of specification|drugs control/i, "Drug approval or inspection", 60],
+  [/\bfire\b|accident|cyber|breach/i, "Incident", 60],
+  [/tax|GST|penalt|show cause|demand amounting/i, "Tax or legal order", 30],
+  [/acqui|divest|merger|amalgamat|stake/i, "Bought or sold a business", 60],
+  [/ratings?\b/i, "Credit rating", 20],
+  [/\bnotes\b|bonds|debenture/i, "Took on debt", 25],
+  [/stock option|allotted|equity shares/i, "Issued staff shares", 5],
+  [/advances|deposits/i, "Business update", 45],
+];
+const topic = (r) => TOPICS.find(([words]) => words.test(r.excerpt)) ?? [null, "Announcement", 15];
+export const isAbroad = (r) => r.items === ABROAD;
 const items = (r) => (r.items ?? "").split(",").filter((i) => ITEMS[i]).sort((a, b) => ITEMS[b][1] - ITEMS[a][1]);
 const dollars = (n) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumSignificantDigits: 3 }).format(n);
 
 export const isTrade = (r) => Boolean(r.action);
+/** One company's insiders often file within minutes of each other: each trade in such a row. */
+export const trades = (r) => r.trades ?? [r];
+const people = (r) => new Set(trades(r).map((t) => t.who)).size;
+/** "CHIEF ACCOUNTING OFFICER" the way people write it. Short words stay: SVP, CFO. */
+export const role = (r) => (/[a-z]/.test(r.role) ? r.role : r.role.replace(/[A-Z]{4,}/g, (w) => w[0] + w.slice(1).toLowerCase()).replace(/\b(AND|OF|THE|FOR)\b/g, (w) => w.toLowerCase()));
 export const isNews = (r) => r.items != null && !("label" in r);
 
 /** What happened, in a few words. */
 export function headline(r) {
-  if (isTrade(r)) return `Insider ${r.action === "buy" ? "bought" : "sold"} ${dollars(r.value)}`;
+  if (isTrade(r)) return `${people(r) > 1 ? `${people(r)} insiders` : "Insider"} ${r.action === "buy" ? "bought" : "sold"} ${dollars(r.value)}`;
+  if (isAbroad(r)) return topic(r)[1];
   if (isNews(r)) return items(r).length ? ITEMS[items(r)[0]][0] : "Other announcement";
   return LABELS[r.label]?.text ?? (r.status === "queued" ? "Just filed" : "Being read");
 }
@@ -82,7 +106,7 @@ export const others = (r) => items(r).slice(1).map((i) => ITEMS[i][0]).join(", "
 
 /** The rest of it: the company's own words, the other subjects of the filing, or who traded. */
 export function detail(r) {
-  if (isTrade(r)) return `${r.role}${r.planned ? ", planned in advance" : ""}`;
+  if (isTrade(r)) return `${[...new Set(trades(r).map(role))].join(", ")}${r.planned ? ", planned in advance" : ""}`;
   const also = items(r).slice(isNews(r) ? 1 : 0).map((i) => ITEMS[i][0]);
   return isNews(r) ? r.excerpt ?? also.join(" · ") : quote(r) ?? (also.length ? `Also: ${also.join(" · ")}` : "");
 }
@@ -91,15 +115,24 @@ export const NOTABLE = 40;
 /** How much a row matters, 0 to 100. A trade planned months ahead, or a small one, says little. */
 export function weight(r) {
   if (isTrade(r)) return r.planned ? 5 : r.action === "buy" ? (r.value >= 1e5 ? 75 : 20) : r.value >= 1e7 ? 62 : r.value >= 1e6 ? 45 : 10;
+  if (isAbroad(r)) return topic(r)[2];
   const top = /Chief (Executive|Financial) Officer/.test(r.excerpt) && r.items.includes("5.02") ? 75 : 0; // not just a new board member
   if (isNews(r)) return Math.max(top, ...items(r).map((i) => ITEMS[i][1]));
   return { lowered: 100, raised: 90, not_sure: 40 }[r.label] ?? 0;
 }
 
-/** Everything filed, newest first. An earnings release and an announcement can be one filing: that is one row. */
+/** Everything filed, newest first. An earnings release and an announcement can be one filing: that is one row.
+ *  So are the trades that one company's insiders filed on one day, as long as all bought or all sold. */
 export function feed(releases, events) {
   const also = new Map(events.map((e) => [e.id, e.items])), ids = new Set(releases.map((r) => r.id));
-  return merge(releases.map((r) => (also.has(r.id) ? { ...r, items: also.get(r.id) } : r)), events.filter((e) => !ids.has(e.id)));
+  const out = [], groups = new Map();
+  for (const r of merge(releases.map((r) => (also.has(r.id) ? { ...r, items: also.get(r.id) } : r)), events.filter((e) => !ids.has(e.id)))) {
+    const key = isTrade(r) && r.ticker && [r.ticker, usDay(r.accepted_at), r.action, r.planned].join();
+    const first = key && groups.get(key);
+    if (!first) { const row = key ? { ...r } : r; out.push(row); if (key) groups.set(key, row); }
+    else { first.trades = [...trades(first).map((t) => (t === first ? { ...first } : t)), r]; first.value += r.value; first.shares += r.shares; }
+  }
+  return out;
 }
 
 /** Since when to say what was missed. A reload within half an hour is still the same visit. */
@@ -149,7 +182,7 @@ export function expected(companies, now) {
   return out.sort((a, b) => a.day - b.day || a.ticker.localeCompare(b.ticker));
 }
 
-export const COMMANDS = { everything: "all", raised: "raised", lowered: "lowered", unsure: "not_sure", news: "news", insiders: "trades", watchlist: "watch" };
+export const COMMANDS = { everything: "all", raised: "raised", lowered: "lowered", unsure: "not_sure", news: "news", insiders: "trades", india: "abroad", watchlist: "watch" };
 /** What was typed into the command line: a filter, a company, "watch AAPL, MSFT …", or nothing we know. */
 export function command(companies, text) {
   const list = text.trim().match(/^watch\s+(.+)$/is);

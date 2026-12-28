@@ -458,6 +458,9 @@ def test_tape_adds_new_releases_to_what_is_online(conn, monkeypatch, tmp_path):
     watched.write_text("# S&P 500\nACME 0000000001  # Acme\nACME.B 0000000001  # Acme B\n")
     who = tape.companies(watched)
     assert who == {"0000000001": ("ACME", "Acme")}
+    abroad = tmp_path / "abroad.tickers"
+    abroad.write_text("RAO 0000000007  # Rao")
+    assert tape.companies(f"{watched},{abroad}") == who | {"0000000007": ("RAO", "Rao")}
     online = {"updated": "2024-10-24T12:00:00+00:00", "releases": [
         {"id": "online-1", "company": "Old Co", "accepted_at": "2024-10-01T12:00:00+00:00", "label": "raised"}]}
 

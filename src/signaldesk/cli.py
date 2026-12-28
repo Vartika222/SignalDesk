@@ -274,7 +274,7 @@ TAPE = "board/demo/tape.json"
 
 
 @app.command("tape")
-def tape_cmd(since: str = "2026-01-01", watched: str = WATCHED,
+def tape_cmd(since: str = "2026-01-01", watched: str = f"{WATCHED},eval/universe/india.tickers",
              add: bool = typer.Option(False, help="keep what the file already holds")):
     """Save every labelled release since a day as one file, for the public site."""
     from signaldesk import tape

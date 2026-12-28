@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestValidate(t *testing.T) {
@@ -125,7 +126,7 @@ func TestAskForwardsToWorker(t *testing.T) {
 		w.Write([]byte(`{"status":"answered"}`))
 	}))
 	defer worker.Close()
-	s := &server{worker: worker.URL, client: worker.Client(), grading: newSheet(t)}
+	s := &server{worker: worker.URL, client: worker.Client(), grading: newSheet(t), asks: &allowance{n: 2, window: time.Minute}}
 	srv := httptest.NewServer(s.routes())
 	defer srv.Close()
 
@@ -147,6 +148,10 @@ func TestAskForwardsToWorker(t *testing.T) {
 	resp, _ = http.Post(srv.URL+"/api/ask", "application/json", strings.NewReader(`{"question":"q"}`))
 	if resp.StatusCode != 502 {
 		t.Fatalf("worker down: %d", resp.StatusCode)
+	}
+	resp, _ = http.Post(srv.URL+"/api/ask", "application/json", strings.NewReader(`{"question":"q"}`))
+	if resp.StatusCode != 429 {
+		t.Fatalf("a third question within the minute: %d", resp.StatusCode)
 	}
 
 	for _, path := range []string{"/", "/terminal", "/company/JBL", "/dashboard", "/ask", "/style.css"} {
@@ -211,5 +216,42 @@ func TestLabelSheet(t *testing.T) {
 	// "../../etc/passwd" is cleaned to stay inside the data directory.
 	if p, _ := l.DocPath("g-002"); !strings.HasPrefix(p, filepath.Join(dir, "data")+string(filepath.Separator)) {
 		t.Errorf("DocPath escaped the data dir: %q", p)
+	}
+}
+
+func TestGuard(t *testing.T) {
+	s := &server{asks: &allowance{n: 1, window: time.Minute}}
+	call := func(h http.Handler, method, path, host string, header ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader("{}"))
+		r.Host = host
+		for i := 0; i < len(header); i += 2 {
+			r.Header.Set(header[i], header[i+1])
+		}
+		w := httptest.NewRecorder()
+		guard(h).ServeHTTP(w, r)
+		return w
+	}
+	for _, path := range []string{"/admin", "/admin/", "/grade", "/label", "/api/grading", "/api/labels", "/api/admin", "/api/users", "/.env", "/board/", "/board/../.env"} {
+		if w := call(s.routes(), "GET", path, "localhost:8080"); w.Code < 300 && !strings.Contains(w.Body.String(), "\"root\"") || w.Code == 200 {
+			t.Errorf("the public site answers %s: %d", path, w.Code)
+		}
+	}
+	if w := call(s.routes(), "GET", "/healthz", "localhost:8080"); w.Code != 200 || w.Header().Get("X-Frame-Options") == "" {
+		t.Errorf("own page: %d %v", w.Code, w.Header())
+	}
+	if w := call(s.toolRoutes(), "GET", "/grade", "evil.example:8079"); w.Code != http.StatusMisdirectedRequest {
+		t.Errorf("reached under another name: %d", w.Code)
+	}
+	for _, h := range [][]string{{"Sec-Fetch-Site", "cross-site"}, {"Origin", "https://evil.example"}} {
+		if w := call(s.toolRoutes(), "POST", "/api/grading/h1", "127.0.0.1:8079", h...); w.Code != http.StatusForbidden {
+			t.Errorf("another website changed a grade (%v): %d", h, w.Code)
+		}
+	}
+}
+
+func TestAllowance(t *testing.T) {
+	a, now := allowance{n: 2, window: time.Minute}, time.Now()
+	if !a.take(now) || !a.take(now) || a.take(now.Add(59*time.Second)) || !a.take(now.Add(time.Minute)) {
+		t.Error("2 a minute")
 	}
 }

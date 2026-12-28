@@ -14,10 +14,12 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -66,7 +68,8 @@ type server struct {
 	db      *pgxpool.Pool // nil when DATABASE_URL is unset; the ticker list is then empty
 	grading *gradingSheet
 	labels  *labelSheet
-	watched string // the tickers file `make watch` follows
+	asks    *allowance // each question keeps the model busy for a minute or two
+	watched string     // the tickers files `make watch` follows, with commas between
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -84,6 +87,11 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request) {
 	body, err := req.validate()
 	if err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	if !s.asks.take(time.Now()) {
+		w.Header().Set("Retry-After", "60")
+		writeJSON(w, 429, map[string]string{"error": "too many questions at once: try again in a minute"})
 		return
 	}
 	buf, _ := json.Marshal(body)
@@ -177,6 +185,55 @@ func (s *server) labelDoc(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, path)
 }
 
+// serverError logs what went wrong and tells the visitor only that something did: database errors name tables and hosts.
+func serverError(w http.ResponseWriter, err error) {
+	log.Printf("error: %v", err)
+	writeJSON(w, 500, map[string]string{"error": "something went wrong on our side"})
+}
+
+// guard refuses what other websites could do through the owner's own browser (post to this server, or reach it under
+// a name of theirs), and tells browsers to load and send nothing we did not ask for.
+func guard(next http.Handler) http.Handler {
+	next = http.NewCrossOriginProtection().Handler(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+			http.Error(w, "this server answers on this computer only", http.StatusMisdirectedRequest)
+			return
+		}
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "SAMEORIGIN")
+		h.Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// allowance lets n calls through per window.
+// shortcut: one allowance for everybody, count per visitor when strangers can reach this server.
+type allowance struct {
+	mu     sync.Mutex
+	n      int
+	window time.Duration
+	used   []time.Time
+}
+
+func (a *allowance) take(now time.Time) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for len(a.used) > 0 && now.Sub(a.used[0]) >= a.window {
+		a.used = a.used[1:]
+	}
+	if len(a.used) >= a.n {
+		return false
+	}
+	a.used = append(a.used, now)
+	return true
+}
+
 func page(name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, webFS, "web/"+name) }
 }
@@ -187,7 +244,7 @@ func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ask", page("ask.html"))
 	mux.HandleFunc("GET /style.css", page("style.css"))
-	for _, path := range []string{"GET /{$}", "GET /terminal", "GET /company/{ticker}"} {
+	for _, path := range []string{"GET /{$}", "GET /terminal", "GET /account", "GET /company/{ticker}"} {
 		mux.HandleFunc(path, page("board/index.html")) // the React app, built from board/ by `make api`
 	}
 	for _, old := range []string{"/dashboard", "/live", "/alerts"} {
@@ -226,7 +283,7 @@ func main() {
 	labelsPath := flag.String("labels", "eval/labels/guidance.csv", "guidance label sheet to read and write")
 	dataDir := flag.String("data", "data", "directory holding the raw documents")
 	questionsPath := flag.String("questions", "eval/questions/heldout.jsonl", "questions shown next to each graded answer")
-	watched := flag.String("watched", "eval/universe/sp500_current.tickers", "companies the watcher follows")
+	watched := flag.String("watched", "eval/universe/sp500_current.tickers,eval/universe/india.tickers", "files of companies the watcher follows")
 	flag.Parse()
 
 	qs, err := loadQuestions(*questionsPath)
@@ -238,6 +295,7 @@ func main() {
 		client:  &http.Client{Timeout: 5 * time.Minute}, // local 7B model on a laptop: answers can take a minute
 		grading: &gradingSheet{path: *gradingPath, questions: qs},
 		labels:  &labelSheet{path: *labelsPath, dataDir: *dataDir},
+		asks:    &allowance{n: 10, window: time.Minute},
 		watched: *watched,
 	}
 	if url := os.Getenv("DATABASE_URL"); url != "" {
@@ -247,6 +305,9 @@ func main() {
 	}
 	tools := fmt.Sprintf("127.0.0.1:%d", *toolsPort)
 	log.Printf("Signal Desk on http://%s  (private: http://%s/grade and /label)", *addr, tools)
-	go func() { log.Fatal(http.ListenAndServe(tools, s.toolRoutes())) }()
-	log.Fatal(http.ListenAndServe(*addr, s.routes()))
+	serve := func(addr string, h http.Handler) {
+		log.Fatal((&http.Server{Addr: addr, Handler: guard(h), ReadHeaderTimeout: 10 * time.Second}).ListenAndServe())
+	}
+	go serve(tools, s.toolRoutes())
+	serve(*addr, s.routes())
 }

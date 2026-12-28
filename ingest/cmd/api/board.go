@@ -100,6 +100,7 @@ func (s *server) releases(ctx context.Context, sql string, args ...any) ([]relea
 	}
 	names, _ := s.watchedNames() // without the list, the SEC's own spelling stays: "CINTAS CORP"
 	for i, x := range out {
+		out[i].AcceptedAt = x.AcceptedAt.UTC() // not this computer's own time zone: the replay day is published
 		if name := names[x.CIK]; name != "" {
 			out[i].Company = name
 		}
@@ -138,7 +139,7 @@ func (s *server) board(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		serverError(w, err)
 		return
 	}
 	out["releases"] = list
@@ -157,32 +158,36 @@ func (s *server) tape(w http.ResponseWriter, r *http.Request) {
 	}
 	names, err := s.watchedNames()
 	if err != nil {
-		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		serverError(w, err)
 		return
 	}
 	ciks := slices.Collect(maps.Keys(names))
 	list, err := s.releases(r.Context(), stored+`AND s.value IS NOT NULL AND d.published_at >= $1 AND c.cik = ANY($2)
 		ORDER BY d.published_at DESC, d.accession_no`, tapeSince, ciks)
 	if err != nil {
-		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		serverError(w, err)
 		return
 	}
 	events, err := s.recentEvents(r.Context(), 1e6)
 	if err != nil {
-		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		serverError(w, err)
 		return
 	}
 	writeJSON(w, 200, map[string]any{"releases": list, "events": events})
 }
 
-// watchedNames reads the list the watcher follows, "AAPL 0000320193  # Apple Inc.", as CIK -> name.
+// watchedNames reads the lists the watcher follows, "AAPL 0000320193  # Apple Inc.", as CIK -> name.
 func (s *server) watchedNames() (map[string]string, error) {
-	file, err := os.ReadFile(s.watched)
-	if err != nil {
-		return nil, err
+	text := ""
+	for _, path := range strings.Split(s.watched, ",") {
+		file, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		text += string(file) + "\n"
 	}
 	names := map[string]string{}
-	for _, line := range strings.Split(string(file), "\n") {
+	for _, line := range strings.Split(text, "\n") {
 		entry, name, _ := strings.Cut(line, "#")
 		if f := strings.Fields(entry); len(f) >= 2 && names[f[1]] == "" {
 			names[f[1]] = strings.TrimSpace(name)
