@@ -3,10 +3,13 @@ import { detail, feed, fresh, headline, isNews, isTrade, recent, visit } from ".
 import { Pixel } from "./pixels.jsx";
 import { useTape } from "./ui.jsx";
 
+/** What this browser keeps under a name. A browser that blocks storage throws: then it keeps nothing. */
+export const stored = (key, initial) => { try { return JSON.parse(localStorage.getItem(`signaldesk.${key}`)) ?? initial; } catch { return initial; } };
+
 /** State kept in this browser and shared between its tabs. Signed-in people's watchlist is copied to their account: account.jsx. */
 export function useStored(key, initial) {
   const name = `signaldesk.${key}`;
-  const read = () => { try { return JSON.parse(localStorage.getItem(name)) ?? initial; } catch { return initial; } };
+  const read = () => stored(key, initial);
   const [value, setValue] = useState(read);
   useEffect(() => {
     const sync = (e) => { if (!e.key || e.key === name) setValue(read()); };
@@ -14,7 +17,10 @@ export function useStored(key, initial) {
     addEventListener("signaldesk", sync); // "storage" fires in the other tabs only
     return () => { removeEventListener("storage", sync); removeEventListener("signaldesk", sync); };
   }, []);
-  return [value, (v) => { localStorage.setItem(name, JSON.stringify(v)); dispatchEvent(new Event("signaldesk")); }];
+  return [value, (v) => {
+    try { localStorage.setItem(name, JSON.stringify(v)); } catch { return setValue(v); } // storage blocked: it lasts until you leave
+    dispatchEvent(new Event("signaldesk"));
+  }];
 }
 
 export const useFollows = () => useStored("follows", []);
@@ -50,7 +56,7 @@ export function useAway(updated) {
   const [last, setLast] = useStored("visit", null);
   const now = Math.min(Date.now(), Date.parse(updated) || Date.now()); // what the SEC published later has not been seen
   useEffect(() => {
-    const look = () => { if (!document.hidden) setLast(visit(JSON.parse(localStorage.getItem("signaldesk.visit")), now)); };
+    const look = () => { if (!document.hidden) setLast(visit(stored("visit", null), now)); };
     look();
     document.addEventListener("visibilitychange", look);
     return () => document.removeEventListener("visibilitychange", look);

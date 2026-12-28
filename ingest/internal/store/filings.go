@@ -79,9 +79,9 @@ func (s *Store) Finish(ctx context.Context, accession string) error {
 	return err
 }
 
-// Unfinished counts the earnings releases still waiting to be stored, or given up on.
+// Unfinished counts the filings still waiting to be stored.
 func (s *Store) Unfinished(ctx context.Context) (n int, err error) {
-	err = s.pool.QueryRow(ctx, `SELECT count(*) FROM filings WHERE status IN ('queued', 'failed') AND items LIKE '%2.02%'`).Scan(&n)
+	err = s.pool.QueryRow(ctx, `SELECT count(*) FROM filings WHERE status = 'queued'`).Scan(&n)
 	return n, err
 }
 

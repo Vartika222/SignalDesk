@@ -73,7 +73,10 @@ func shorten(line string) string {
 	line = reDefined.ReplaceAllString(reLead.ReplaceAllString(line, ""), "")
 	if r := []rune(line); len(r) > excerptLen {
 		line = string(r[:excerptLen])
-		line = strings.TrimRight(line[:strings.LastIndex(line, " ")], " ,;:(") + "…"
+		if end := strings.LastIndex(line, " "); end > 0 { // a ruled line has no spaces
+			line = line[:end]
+		}
+		line = strings.TrimRight(line, " ,;:(") + "…"
 	}
 	return capital(line)
 }

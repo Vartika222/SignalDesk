@@ -260,13 +260,13 @@ WATCHED = "eval/universe/sp500_current.tickers"
 
 
 @app.command("season-label")
-def season_label_cmd(since: datetime = typer.Option("2026-01-01", formats=["%Y-%m-%d"]),
-                     watched: str = WATCHED):
-    """Label every release today's S&P 500 companies filed since a day, for the terminal (hours; resumes)."""
+def season_label_cmd(watched: str = WATCHED):
+    """Label every release from today's S&P 500 companies that the terminal goes back to (hours; resumes)."""
     from signaldesk import clarity, tape
 
     with db.connect() as conn:
-        n = clarity.label_since(conn, since.date(), list(tape.companies(watched)))
+        since = conn.execute("SELECT releases_since()").fetchone()[0]
+        n = clarity.label_since(conn, since, list(tape.companies(watched)))
         typer.echo(f"labelled {n} releases")
 
 
@@ -274,15 +274,15 @@ TAPE = "board/demo/tape.json"
 
 
 @app.command("tape")
-def tape_cmd(since: str = "2026-01-01", watched: str = f"{WATCHED},eval/universe/india.tickers",
+def tape_cmd(watched: str = f"{WATCHED},eval/universe/india.tickers",
              add: bool = typer.Option(False, help="keep what the file already holds")):
-    """Save every labelled release since a day as one file, for the public site."""
+    """Save every labelled release and recent event as one file, for the public site."""
     from signaldesk import tape
 
     out = Path(TAPE)
     old = json.loads(out.read_text()) if add else None
     with db.connect() as conn:
-        new = tape.export(conn, since, tape.companies(watched), old)
+        new = tape.export(conn, tape.companies(watched), old)
     out.write_text(json.dumps(new, ensure_ascii=False, separators=(",", ":")) + "\n")
     typer.echo(f"{len(new['releases'])} releases, SEC last checked {new['updated']}")
 

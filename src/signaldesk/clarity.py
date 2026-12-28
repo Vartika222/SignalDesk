@@ -26,7 +26,9 @@ from signaldesk.parse import RE_SAFE_HARBOR, html_to_text
 log = logging.getLogger(__name__)
 
 NOT_SURE = "not_sure"
-VERSION = "live-v2"  # frozen before any 2027 release; change it with any change to the rule
+# Frozen before any 2027 release. Change it with any change to the rule, and in a new migration: the
+# terminal shows this version's labels only (012_tape.sql).
+VERSION = "live-v2"
 
 _NOUN = r"(?:guidance|outlook|forecasts?)"
 _UP = r"(?:rais(?:es?|ed|ing)|increas(?:es?|ed|ing)|lift(?:s|ed|ing)?|boost(?:s|ed|ing)?|hik(?:es?|ed|ing))"
@@ -309,15 +311,15 @@ def label_board(conn: psycopg.Connection, day: date, *, backend: Backend | None 
     b = backend or default_backend()
     return _label_all(conn, conn.execute(
         """WITH releases AS (
-             SELECT id, company_id, raw_path, published_at,
+             SELECT id, accession_no, cik, raw_path, published_at,
                     (published_at AT TIME ZONE 'America/New_York')::date = %(day)s AS replay,
-                    row_number() OVER (PARTITION BY company_id ORDER BY published_at DESC) AS age
-             FROM documents WHERE form = '8-K' AND doc_kind = 'ex99_1'),
+                    row_number() OVER (PARTITION BY cik ORDER BY published_at DESC) AS age
+             FROM earnings_releases),
            shown AS (
-             SELECT company_id FROM releases WHERE replay
-             UNION SELECT d.company_id FROM filings f JOIN documents d USING (accession_no))
+             SELECT cik FROM releases WHERE replay
+             UNION SELECT r.cik FROM filings f JOIN releases r USING (accession_no))
            SELECT id, raw_path FROM releases r
-           WHERE (replay OR (age <= 8 AND company_id IN (SELECT company_id FROM shown)))
+           WHERE (replay OR (age <= 8 AND cik IN (SELECT cik FROM shown)))
              AND NOT EXISTS (SELECT 1 FROM signals s WHERE s.document_id = r.id AND s.kind = %(kind)s
                              AND s.extractor = %(extractor)s)
            ORDER BY replay DESC, published_at DESC""",
@@ -329,8 +331,8 @@ def label_since(conn: psycopg.Connection, since: date, ciks: list[str], *,
     """Label every release these companies filed since a day, newest first: the terminal's history."""
     b = backend or default_backend()
     return _label_all(conn, conn.execute(
-        """SELECT d.id, d.raw_path FROM documents d JOIN companies c ON c.id = d.company_id
-           WHERE d.form = '8-K' AND d.doc_kind = 'ex99_1' AND d.published_at >= %s AND c.cik = ANY(%s)
+        """SELECT d.id, d.raw_path FROM earnings_releases d
+           WHERE d.published_at >= %s AND d.cik = ANY(%s)
              AND NOT EXISTS (SELECT 1 FROM signals s WHERE s.document_id = d.id AND s.kind = %s
                              AND s.extractor = %s)
            ORDER BY d.published_at DESC""", (since, ciks, KIND, extractor(b))).fetchall(), b)

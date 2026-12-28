@@ -25,6 +25,13 @@ func TestExcerpt(t *testing.T) {
 	}
 }
 
+func TestExcerptWithoutSpaces(t *testing.T) {
+	doc := []byte("<p>Item 8.01 Other Events</p><p>" + strings.Repeat("_", 320) + " The company announced a plan.</p>")
+	if got := Excerpt(doc, "8.01"); got != strings.Repeat("_", excerptLen)+"…" {
+		t.Errorf("%q", got)
+	}
+}
+
 func TestLetterExcerpt(t *testing.T) {
 	letter := func(subject, text string) []byte {
 		return []byte(`<p>Exhibit 99</p><p>11, Wall Street, New York, NY 10005, United States of America, by post</p><p>Email: mail@acme.com is how we are reached, or by post</p>` +

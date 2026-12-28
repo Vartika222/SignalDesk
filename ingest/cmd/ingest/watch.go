@@ -85,8 +85,8 @@ func (w *watcher) run(ctx context.Context) {
 	wg.Wait()
 }
 
-// catchUp looks once and stores everything new. It fails if an earnings release could not be stored: the caller
-// (the public site's hourly job) then keeps its old mark, so the next run looks for that filing again.
+// catchUp looks once and stores everything new, trying again what fails. One filing that can't be stored doesn't
+// stop the caller, the public site's hourly job: tape.py then moves its mark back, so the next run tries it again.
 func (w *watcher) catchUp(ctx context.Context) error {
 	feeds := []feed{announcements, insiders}
 	if len(w.foreign) > 0 {
@@ -117,7 +117,8 @@ func (w *watcher) catchUp(ctx context.Context) error {
 		case <-time.After(w.retry):
 		}
 	}
-	return errors.New("some filings could not be stored")
+	slog.Warn("some filings could not be stored; the next run tries them again")
+	return nil
 }
 
 // feed is one of the SEC's lists of new filings, and the name its progress is saved under.

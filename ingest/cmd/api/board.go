@@ -12,10 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// labelVersion is the only labeller whose labels the board shows. Must match VERSION in clarity.py: earlier
-// versions failed their accuracy test and their labels are still in the table.
-const labelVersion = "live-v2"
-
 // release is one row on the board. Label is empty until the release has been read.
 type release struct {
 	Accession  string    `json:"id"`
@@ -50,7 +46,7 @@ type event struct {
 	CIK        string    `json:"-"`
 }
 
-// recentEvents returns the newest events of the watched companies. The public site keeps as many days: tape.py.
+// recentEvents returns the newest events of the watched companies.
 func (s *server) recentEvents(ctx context.Context, limit int) ([]event, error) {
 	names, err := s.watchedNames()
 	if err != nil {
@@ -59,34 +55,30 @@ func (s *server) recentEvents(ctx context.Context, limit int) ([]event, error) {
 	rows, err := s.db.Query(ctx, `SELECT e.id, c.ticker, coalesce(c.name, ''), e.accepted_at, e.seconds_to_see, e.url,
 		e.items, e.action, e.who, e.role, e.shares, e.value, e.planned, e.excerpt, e.cik
 		FROM events e LEFT JOIN companies c USING (cik)
-		WHERE e.cik = ANY($1) AND e.accepted_at > now() - interval '90 days' ORDER BY e.accepted_at DESC, e.id LIMIT $2`,
+		WHERE e.cik = ANY($1) AND e.accepted_at > events_since() ORDER BY e.accepted_at DESC, e.id LIMIT $2`,
 		slices.Collect(maps.Keys(names)), limit)
 	if err != nil {
 		return nil, err
 	}
 	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[event])
 	for i, e := range out {
-		if name := names[e.CIK]; name != "" {
-			out[i].Company = name
+		if c := names[e.CIK]; c.name != "" { // a company's first event can come before its row in companies
+			out[i].Ticker, out[i].Company = &c.ticker, c.name
 		}
 	}
 	return out, err
 }
 
-const joinLabel = ` LEFT JOIN signals s ON s.document_id = d.id AND s.kind = 'guidance_direction'
-	AND s.extractor LIKE '` + labelVersion + `/%'`
-
-const stored = `SELECT d.accession_no, c.ticker, c.name, d.published_at, 'done', NULL::float8, d.source_url,
-	s.value, s.quote, s.quote_check, c.cik
-	FROM documents d JOIN companies c ON c.id = d.company_id` + joinLabel + `
-	WHERE d.form = '8-K' AND d.doc_kind = 'ex99_1' `
+const stored = `SELECT accession_no, ticker, company, published_at, 'done', NULL::float8, source_url,
+	label, quote, quote_check, cik
+	FROM earnings_releases WHERE `
 
 // shortcut: the newest 200 live filings, page through older ones when a season has filled the list.
 const live = `SELECT f.accession_no, c.ticker, coalesce(c.name, f.company), f.accepted_at, f.status,
 	CASE WHEN f.live THEN extract(epoch FROM f.first_seen_at - f.accepted_at)::float8 END, d.source_url,
-	s.value, s.quote, s.quote_check, f.cik
+	d.label, d.quote, d.quote_check, f.cik
 	FROM filings f LEFT JOIN companies c ON c.cik = f.cik
-	LEFT JOIN documents d ON d.accession_no = f.accession_no AND d.doc_kind = 'ex99_1'` + joinLabel + `
+	LEFT JOIN earnings_releases d ON d.accession_no = f.accession_no
 	WHERE f.status <> 'ignored' AND f.items LIKE '%2.02%' ORDER BY f.accepted_at DESC, f.accession_no LIMIT 200`
 
 func (s *server) releases(ctx context.Context, sql string, args ...any) ([]release, error) {
@@ -101,8 +93,8 @@ func (s *server) releases(ctx context.Context, sql string, args ...any) ([]relea
 	names, _ := s.watchedNames() // without the list, the SEC's own spelling stays: "CINTAS CORP"
 	for i, x := range out {
 		out[i].AcceptedAt = x.AcceptedAt.UTC() // not this computer's own time zone: the replay day is published
-		if name := names[x.CIK]; name != "" {
-			out[i].Company = name
+		if c := names[x.CIK]; c.name != "" {
+			out[i].Ticker, out[i].Company = &c.ticker, c.name
 		}
 	}
 	return out, err
@@ -123,9 +115,9 @@ func (s *server) board(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": "day must be YYYY-MM-DD"})
 			return
 		}
-		list, err = s.releases(r.Context(), stored+`AND d.published_at >= $1::date::timestamp AT TIME ZONE 'America/New_York'
-			AND d.published_at < ($1::date + 1)::timestamp AT TIME ZONE 'America/New_York'
-			ORDER BY d.published_at DESC, d.accession_no`, day)
+		list, err = s.releases(r.Context(), stored+`published_at >= $1::date::timestamp AT TIME ZONE 'America/New_York'
+			AND published_at < ($1::date + 1)::timestamp AT TIME ZONE 'America/New_York'
+			ORDER BY published_at DESC, accession_no`, day)
 	} else {
 		var ago *float64
 		err = s.db.QueryRow(r.Context(),
@@ -146,11 +138,8 @@ func (s *server) board(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
-// tapeSince is where the terminal's history starts: every S&P 500 company has about four reports since then.
-const tapeSince = "2026-01-01"
-
-// tape returns the recent events and every labelled release since tapeSince from the companies the watcher follows, newest first.
-// The public site reads the same thing from a file: src/signaldesk/tape.py.
+// tape returns the recent events and every labelled release from the companies the watcher follows, newest first.
+// The public site reads the same thing from a file, tape.py. What belongs on it: db/migrations/012_tape.sql.
 func (s *server) tape(w http.ResponseWriter, r *http.Request) {
 	if s.db == nil {
 		writeJSON(w, 503, map[string]string{"error": "no database: set DATABASE_URL"})
@@ -162,8 +151,8 @@ func (s *server) tape(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ciks := slices.Collect(maps.Keys(names))
-	list, err := s.releases(r.Context(), stored+`AND s.value IS NOT NULL AND d.published_at >= $1 AND c.cik = ANY($2)
-		ORDER BY d.published_at DESC, d.accession_no`, tapeSince, ciks)
+	list, err := s.releases(r.Context(), stored+`label IS NOT NULL AND published_at >= releases_since() AND cik = ANY($1)
+		ORDER BY published_at DESC, accession_no`, ciks)
 	if err != nil {
 		serverError(w, err)
 		return
@@ -176,8 +165,10 @@ func (s *server) tape(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"releases": list, "events": events})
 }
 
-// watchedNames reads the lists the watcher follows, "AAPL 0000320193  # Apple Inc.", as CIK -> name.
-func (s *server) watchedNames() (map[string]string, error) {
+type watchedCompany struct{ ticker, name string }
+
+// watchedNames reads the lists the watcher follows, "AAPL 0000320193  # Apple Inc.", by CIK.
+func (s *server) watchedNames() (map[string]watchedCompany, error) {
 	text := ""
 	for _, path := range strings.Split(s.watched, ",") {
 		file, err := os.ReadFile(path)
@@ -186,11 +177,11 @@ func (s *server) watchedNames() (map[string]string, error) {
 		}
 		text += string(file) + "\n"
 	}
-	names := map[string]string{}
+	names := map[string]watchedCompany{}
 	for _, line := range strings.Split(text, "\n") {
 		entry, name, _ := strings.Cut(line, "#")
-		if f := strings.Fields(entry); len(f) >= 2 && names[f[1]] == "" {
-			names[f[1]] = strings.TrimSpace(name)
+		if f := strings.Fields(entry); len(f) >= 2 && names[f[1]].name == "" {
+			names[f[1]] = watchedCompany{f[0], strings.TrimSpace(name)}
 		}
 	}
 	return names, nil

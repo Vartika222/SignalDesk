@@ -6,23 +6,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"signaldesk/ingest/internal/testdb"
 )
-
-func TestLabelVersionMatchesTheLabeller(t *testing.T) {
-	src, err := os.ReadFile("../../../src/signaldesk/clarity.py")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(src), `VERSION = "`+labelVersion+`"`) {
-		t.Fatalf("clarity.py no longer labels as %s: update labelVersion", labelVersion)
-	}
-}
 
 func TestBoard(t *testing.T) {
 	db, url := testdb.New(t)
@@ -31,7 +20,8 @@ func TestBoard(t *testing.T) {
 		INSERT INTO companies (id, cik, ticker, name) VALUES (1, '01', 'AAA', 'Aaa Inc'), (2, '02', 'BBB', 'Bbb Inc');
 		INSERT INTO documents (id, company_id, accession_no, form, doc_kind, file_name, source_url, filed_date,
 			accepted_at, published_at, content_hash, raw_path, raw_bytes)
-		SELECT id, co, acc, '8-K', 'ex99_1', 'x', 'https://www.sec.gov/x', '2026-10-29', at, at, acc, 'x', 1
+		SELECT id, co, acc, '8-K', CASE acc WHEN 'a-1' THEN 'primary' ELSE 'ex99_1' END, 'x', -- a-1 has no exhibit
+			 'https://www.sec.gov/x', '2026-10-29', at, at, acc, 'x', 1
 		FROM (VALUES (1, 1, 'a-1', '2026-10-29 04:00:00+00'::timestamptz), -- midnight in New York: in
 			(2, 2, 'b-1', '2026-10-30 03:59:59+00'), -- a second before the next midnight: in
 			(3, 2, 'b-2', '2026-10-30 04:00:00+00')) v(id, co, acc, at); -- the next day: out
@@ -43,6 +33,7 @@ func TestBoard(t *testing.T) {
 			('c-1', '03', 'New Co', '2.02', '2026-10-29', '2026-10-29 05:00:00+00', '2026-10-29 06:00:00+00', 'sweep', false, 'queued'),
 			('d-1', '04', 'Not followed', '8.01', '2026-10-29', now(), now(), 'feed', true, 'ignored'),
 			('0-e', '02', 'BBB', '5.02,9.01', now(), now(), now() + interval '9 s', 'feed', true, 'ignored'),
+			('0-z', '05', 'EEE CORP', '5.02', now(), now(), now(), 'feed', true, 'done'), -- not in companies yet
 			('0-n', '02', 'BBB', '9.01', now(), now(), now(), 'feed', true, 'ignored');
 		INSERT INTO filings (accession_no, form, cik, company, items, filed_date, accepted_at, seen_by, live, status) VALUES
 			('0-t', '4', '99', 'The seller', '', now(), now() - interval '1 h', 'feed', false, 'done'),
@@ -87,7 +78,7 @@ func TestBoard(t *testing.T) {
 		t.Fatalf("one US day, newest first: %+v", day)
 	}
 	if day[0].Label != nil || day[1].Label == nil || *day[1].Label != "raised" {
-		t.Fatalf("only %s labels may show: %+v", labelVersion, day)
+		t.Fatalf("only the current version's labels may show: %+v", day)
 	}
 	now := get("/api/board", 200)
 	if len(now) != 2 || now[0].Company != "New Co" || now[0].Ticker != nil || now[0].SecondsLag != nil {
@@ -107,6 +98,10 @@ func TestBoard(t *testing.T) {
 	watch("BBB 02  # Bbb\n")
 	if tape := get("/api/tape", 200); len(tape) != 0 {
 		t.Fatalf("a company nobody watches is on the tape: %+v", tape)
+	}
+	watch("EEE 05  # Eee\n")
+	if get("/api/board", 200); len(events) != 1 || events[0].Ticker == nil || *events[0].Ticker != "EEE" || events[0].Company != "Eee" {
+		t.Fatalf("a watched company's first event has its ticker: %+v", events)
 	}
 	get("/api/board?day=yesterday", 400)
 }

@@ -219,7 +219,7 @@ func TestWatcherSurvivesBeingKilled(t *testing.T) {
 	}
 }
 
-// The hourly job of the public site: one look stores everything new and stops, and says so when it could not.
+// The hourly job of the public site: one look stores everything new, tries again what failed, and stops.
 func TestCatchUpStoresEverythingOnce(t *testing.T) {
 	db, dbURL := testdb.New(t)
 	ctx := context.Background()
@@ -260,11 +260,18 @@ func TestCatchUpStoresEverythingOnce(t *testing.T) {
 		Scan(&events); err != nil || events != "0000000001-26-000005 "+fakeCIK(1)+" 5.02 The Chief Executive Officer of Acme notified it that she will leave., 0000000002-26-000001-sell "+fakeCIK(1)+" sell 50, 0000000003-26-000001 0000007777 6-K The Company has received a tax order for the year 2023." {
 		t.Fatalf("events: %s (%v)", events, err)
 	}
-	if _, err := db.Exec(ctx, `INSERT INTO filings (accession_no, cik, company, items, filed_date, accepted_at, seen_by, live, status)
-		VALUES ('gone', '1', 'x', '2.02', now(), now(), 'feed', false, 'failed')`); err != nil {
+	if _, err := db.Exec(ctx, `INSERT INTO filings (accession_no, cik, company, items, filed_date, accepted_at, seen_by, live, status, next_attempt_at)
+		VALUES ('gone', '1', 'x', '2.02', now(), now(), 'feed', false, 'queued', now() + interval '1 h')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.catchUp(ctx); err == nil {
-		t.Fatal("a filing it gave up on went unreported")
+	if _, err := db.Exec(ctx, `UPDATE filings SET status = 'queued', next_attempt_at = now() + interval '40 ms' WHERE form = '4'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.catchUp(ctx); err != nil {
+		t.Fatalf("one filing that can't be stored stopped the site: %v", err)
+	}
+	var waiting string
+	if err := db.QueryRow(ctx, `SELECT string_agg(accession_no, ',') FROM filings WHERE status = 'queued'`).Scan(&waiting); err != nil || waiting != "gone" {
+		t.Fatalf("still waiting: %s (%v)", waiting, err)
 	}
 }

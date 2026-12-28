@@ -59,7 +59,7 @@ jobs:
         run: |
           (cd ingest && go build -o ../bin/ingest ./cmd/ingest)
           ./bin/ingest -watch -once -tickers-file eval/universe/sp500_current.tickers -foreign-file eval/universe/india.tickers
-          if [ -d data/raw ]; then # something new was stored
+          if [ -n "$(find data/raw -name index.htm)" ]; then # a new earnings release; the rest needs no model
             docker run -d --name ollama -p 11434:11434 ollama/ollama
             until curl -sf localhost:11434/api/version; do sleep 1; done
             docker exec ollama ollama pull qwen2.5:7b

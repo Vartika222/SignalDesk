@@ -37,6 +37,7 @@ function Status({ updated, rows }) {
 export function Terminal({ start }) {
   const { data, error } = useTape();
   useEffect(() => { document.title = "Terminal · Signal Desk"; }, []);
+  if (data && !data.releases.length && !data.events.length) return <div className="terminal booting"><Problem error={error} /><p className="empty">No filings yet. They show up here as soon as the first one is stored.</p></div>;
   return data
     ? <Desk releases={data.releases} events={data.events} updated={data.updated} start={start} error={error} />
     : <div className="terminal booting"><Problem error={error} />{!error && <Loading />}</div>;

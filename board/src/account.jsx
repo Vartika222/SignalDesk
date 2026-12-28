@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SUPABASE, accountsOn, mergeLists } from "./account.config.js";
 import { Page } from "./ui.jsx";
-import { useFollows, useStored } from "./watch.jsx";
+import { stored, useFollows, useStored } from "./watch.jsx";
 
 const ON = accountsOn(SUPABASE), SESSION = "signaldesk.session";
 let client;
@@ -18,7 +18,7 @@ function useUser() {
   const [user, setUser] = useState(ON ? undefined : null);
   useEffect(() => {
     if (!ON) return;
-    if (!localStorage.getItem(SESSION) && !onAccountPage()) return setUser(null);
+    if (!stored("session", null) && !onAccountPage()) return setUser(null);
     let stop = () => {}, gone = false;
     service().then((s) => {
       const { data } = s.auth.onAuthStateChange((_, session) => setUser((u) => (u?.id === session?.user.id ? u ?? null : session?.user ?? null)));
@@ -30,14 +30,26 @@ function useUser() {
   return user;
 }
 
+/** Saves what changed here since `base`, on top of what other devices saved meanwhile. Returns the list, or throws.
+ *  shortcut: two devices saving in the same instant can still miss each other, check a version in save_watchlist if it matters. */
+async function save(base, here) {
+  const s = await service();
+  const { data, error } = await s.from("watchlists").select("tickers").maybeSingle();
+  if (error) throw error;
+  const list = mergeLists(base, here, data?.tickers ?? []);
+  const done = await s.rpc("save_watchlist", { list });
+  if (done.error) throw done.error;
+  return list;
+}
+
 /** Keeps the watchlist here and the one in the account the same. */
 export function Sync() {
   const user = useUser();
   const [follows, setFollows] = useFollows();
   const [agreed, setAgreed] = useStored("synced", null); // { user, tickers } both last had
   const [ready, setReady] = useState(null);
-  const now = useRef(follows);
-  now.current = follows;
+  const now = useRef(follows), base = useRef(agreed);
+  now.current = follows; base.current = agreed;
   useEffect(() => {
     if (!user) return setReady(null);
     service().then((s) => s.from("watchlists").select("tickers").maybeSingle()).then(({ data, error }) => {
@@ -52,8 +64,12 @@ export function Sync() {
   useEffect(() => {
     if (!ready || ready !== user?.id || String(follows) === String(agreed?.tickers)) return;
     const t = setTimeout(async () => {
-      const { error } = await (await service()).rpc("save_watchlist", { list: follows });
-      if (!error) setAgreed({ user: user.id, tickers: follows });
+      try {
+        const list = await save(base.current.tickers, follows);
+        if (base.current?.user !== user.id) return; // signed out meanwhile
+        setAgreed({ user: user.id, tickers: list });
+        setFollows(mergeLists(follows, now.current, list)); // with what the other devices added
+      } catch { /* the list in this browser goes on working; the next change tries again */ }
     }, 1000);
     return () => clearTimeout(t);
   }, [ready, follows]);
@@ -63,6 +79,7 @@ export function Sync() {
 export function Account() {
   const user = useUser();
   const [follows] = useFollows();
+  const [agreed] = useStored("synced", null);
   const [problem, setProblem] = useState(() => (new URLSearchParams(location.search).has("error") ? "Signing in didn’t work. Please try again." : ""));
   const [sure, setSure] = useState(false);
   const attempt = (what) => async () => {
@@ -77,7 +94,11 @@ export function Account() {
     dispatchEvent(new Event("signaldesk"));
     return done;
   };
-  const signOut = attempt(async (s) => { await s.rpc("save_watchlist", { list: follows }); return leave(s); });
+  const signOut = attempt(async (s) => {
+    // Throws if it can't save, so nothing is cleared. A list left here by another account is not this person's.
+    if (!agreed || agreed.user === user.id) await save(agreed?.tickers ?? [], follows);
+    return leave(s);
+  });
   const remove = attempt(async (s) => { const done = await s.rpc("delete_account"); return done.error ? done : leave(s); });
 
   // Another site could show this page inside its own and trick you into pressing a button.

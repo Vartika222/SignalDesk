@@ -3,11 +3,11 @@
 A live monitor for S&P 500 company filings. It says who raised or cut their forecast, shows the exact sentence, and
 answers questions with quotes that code checks against the filing.
 
-**[Open the live terminal](https://vartika222.github.io/SignalDesk/?page=terminal)** · [What it does](https://vartika222.github.io/SignalDesk/) · [55 graded answers, mistakes included](https://vartika222.github.io/SignalDesk/?page=answers)
+**[Open the live terminal](https://vartika222.github.io/SignalDesk/?page=terminal)** · [Watch the 66-second demo](https://vartika222.github.io/SignalDesk/demo.mp4) · [What it does](https://vartika222.github.io/SignalDesk/) · [55 graded answers, mistakes included](https://vartika222.github.io/SignalDesk/?page=answers)
 
 ![The terminal: filter to raised forecasts, find Trane Technologies, see the sentence, watch the company, then see Amcor's cut](docs/img/terminal-demo.gif)
 
-- **2,011 earnings releases** from 2026 labelled raised, lowered or not sure. Written rules and a local AI model must
+- **2,018 earnings releases** from 2026 labelled raised, lowered or not sure. Written rules and a local AI model must
   agree before it makes a call.
 - **84% of answers correct** on 55 unseen questions, graded blind. The first version got 75% on the same questions; the
   gap is [too small to prove it is better](#results-so-far).
@@ -193,6 +193,9 @@ make watch-report           # seconds behind the SEC, and what the queue holds
 The public site has no server. `.github/workflows/pages.yml` runs every hour: it starts from the tape already
 online, asks the SEC what is new, labels that with the same rules and model, and publishes the longer tape.
 It needs a repository secret `SEC_USER_AGENT` (`Name email`); without it the site only changes on a push.
+GitHub switches the hourly run off after 60 days without activity in the repository, and the site then goes stale
+quietly. Check that it is still on (Actions > site) at every milestone, such as before the test of 31 March 2027;
+"Enable workflow" there turns it back on.
 
 The feed only goes back a day or two, so after downtime the watcher also asks the SEC for each company's own
 list. `TestWatcherSurvivesBeingKilled` force-kills it repeatedly against a fake SEC and checks that every

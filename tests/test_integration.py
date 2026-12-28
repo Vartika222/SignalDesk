@@ -444,6 +444,13 @@ def test_board_label_reads_the_replay_day_once(conn, monkeypatch):
     assert n == 1
 
 
+def test_the_tape_shows_the_labels_of_the_current_version(conn):
+    from signaldesk import clarity
+
+    view = conn.execute("SELECT pg_get_viewdef('earnings_releases'::regclass)").fetchone()[0]
+    assert f"'{clarity.VERSION}/%'" in view, "a new version needs a migration that redefines this"
+
+
 def test_tape_adds_new_releases_to_what_is_online(conn, monkeypatch, tmp_path):
     from datetime import UTC, date, datetime
 
@@ -471,16 +478,30 @@ def test_tape_adds_new_releases_to_what_is_online(conn, monkeypatch, tmp_path):
     with conn.transaction(force_rollback=True):
         conn.execute("DELETE FROM watch_state")
         tape.seed(conn, online)
-        out = tape.export(conn, "2024-01-01", who, online)
+        assert len(tape.export(conn, who, online)["releases"]) == 1, "ours is from 2024: too old"
+        conn.execute("CREATE OR REPLACE FUNCTION releases_since() RETURNS timestamptz LANGUAGE sql IMMUTABLE AS"
+                     " $$ SELECT '2024-01-01'::timestamptz $$")
+        out = tape.export(conn, who, online)
         assert [r["id"] for r in out["releases"]][1:] == ["online-1"], "newest first, the published one kept"
         assert out["releases"][0]["ticker"] == "ACME" and out["releases"][0]["status"] == "done"
         assert out["updated"].startswith("2024-10-24")
+        # A filing still missing here holds the mark back, unless it has been failing for hours.
+        for hours, error, mark in ((3, "503", "09"), (9, "503", "12"), (9, None, "03")):
+            conn.execute("INSERT INTO filings (accession_no, cik, company, items, filed_date, accepted_at,"
+                         " seen_by, live, status, last_error) VALUES ('w', '0000000001', 'ACME', '2.02', now(),"
+                         " '2024-10-24T12:00Z'::timestamptz - make_interval(hours => %s), 'feed', false,"
+                         " 'queued', %s)", (hours, error))
+            assert tape.export(conn, who, online)["updated"].startswith(f"2024-10-24T{mark}")
+            conn.execute("DELETE FROM filings WHERE accession_no = 'w'")
+        conn.execute("DELETE FROM signals WHERE extractor LIKE %s", (f"{clarity.VERSION}/%",))
+        conn.execute("UPDATE watch_state SET at = '2024-10-30T12:00Z'")
+        assert tape.export(conn, who, online)["updated"].startswith("2024-10-24"), "one has no label"
         conn.execute("INSERT INTO filings (accession_no, cik, company, items, filed_date, accepted_at, seen_by,"
                      " live, status) VALUES ('5', '0000000001', 'ACME', '5.02', now(), now(), 'feed', true,"
                      " 'ignored')")
         now = {"id": "online-e", "accepted_at": datetime.now(UTC).isoformat()}
         old = {"id": "too-old", "accepted_at": "2024-10-01T12:00:00+00:00"}
-        events = tape.export(conn, "2024-01-01", who, online | {"events": [now, old]})["events"]
+        events = tape.export(conn, who, online | {"events": [now, old]})["events"]
         assert [(e["id"], e.get("ticker"), e.get("items")) for e in events] == [
             ("online-e", None, None), ("5", "ACME", "5.02")], "a trade's fields are left out of an announcement"
         # "done" is what stops the watcher from fetching it again; "ignored" would be queued by a sweep
