@@ -20,6 +20,8 @@
 @media (max-width: 680px) { .cols { grid-template-columns: 1fr; } }
 h3 { font-size: 12px; font-weight: 600; color: var(--dim); margin: 12px 0 6px; }
 .text { white-space: pre-wrap; font-size: 14px; overflow-wrap: anywhere; }
+.note { display: block; margin-top: 16px; color: var(--dim); }
+.note textarea { margin-top: 8px; }
 .cols blockquote { font-size: 14px; max-height: 220px; overflow: auto; }
 details { font-size: 12px; color: var(--dim); margin-top: 16px; }
 .grades { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -115,6 +117,7 @@ function card(r, i) {
       ${r.faithful === undefined ? "" : `<fieldset><legend>Faithful to its quotes?</legend><div class="opts">${opts(r, "faithful", [["1", "Yes"], ["0", "No"], ["na", "N/A"]])}</div></fieldset>`}
       <fieldset><legend>Correct?</legend><div class="opts">${opts(r, "correct", [["1", "Yes"], ["0", "No"]])}</div></fieldset>
     </div>
+    <label class="note">Your thoughts (optional)<textarea data-id="${esc(r.id)}" rows="2" maxlength="2000" placeholder="What confused you, or why you chose this">${esc(r.note)}</textarea></label>
     <div class="saved" id="s-${esc(r.id)}" aria-live="polite"></div>
   </article>`;
 }
@@ -126,17 +129,34 @@ function draw() {
   stats();
 }
 
+async function save(r, col, v) {
+  const msg = $(`s-${r.id}`);
+  try {
+    const res = await fetch(`/api/grading/${encodeURIComponent(r.id)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [col]: v }) });
+    if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+  } catch (err) { msg.textContent = `Not saved: ${err.message}`; return false; }
+  r[col] = v;
+  msg.textContent = "Saved";
+  return true;
+}
+
+// A note saves shortly after you stop typing, and at once when you leave the box.
+let typing;
+$("list").addEventListener("input", (e) => {
+  if (!e.target.matches("textarea")) return;
+  $(`s-${e.target.dataset.id}`).textContent = "Saving…";
+  clearTimeout(typing);
+  typing = setTimeout(saveNote, 700, e.target);
+});
+$("list").addEventListener("change", (e) => { if (e.target.matches("textarea")) { clearTimeout(typing); saveNote(e.target); } });
+const saveNote = (box) => save(rows.find((x) => x.id === box.dataset.id), "note", box.value);
+
 $("list").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-col]");
   if (!b) return;
   const r = rows.find((x) => x.id === b.dataset.id);
-  const col = b.dataset.col, v = b.dataset.v;
-  const res = await fetch(`/api/grading/${encodeURIComponent(r.id)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [col]: v }) });
-  const msg = $(`s-${r.id}`);
-  if (!res.ok) { msg.textContent = "Not saved: " + ((await res.json()).error || res.statusText); return; }
-  r[col] = v;
+  if (!(await save(r, b.dataset.col, b.dataset.v))) return;
   b.parentElement.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
-  msg.textContent = "Saved";
   stats();
   if (graded(r)) $(`c-${r.id}`).classList.add("done");
 });

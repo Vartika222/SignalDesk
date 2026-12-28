@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -85,6 +86,30 @@ func TestGradeRejects(t *testing.T) {
 	b, _ := os.ReadFile(g.path)
 	if string(b) != sheet {
 		t.Fatal("a rejected grade changed the file")
+	}
+}
+
+func TestNoteAddsItsColumnOnce(t *testing.T) {
+	g := newSheet(t)
+	before, was, _ := g.read()
+	note := "not sure, \"FY\"\nor quarter?"
+	for _, n := range []string{"first", note} {
+		if err := g.Grade("ho-01", map[string]string{"note": n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	header, rows, err := g.read()
+	if err != nil || len(header) != len(before)+1 || header[len(before)] != "note" {
+		t.Fatalf("header %v %v", header, err)
+	}
+	for i, r := range rows {
+		want := ""
+		if r[0] == "ho-01" {
+			want = note
+		}
+		if r[len(before)] != want || !slices.Equal(r[:len(before)], was[i]) {
+			t.Errorf("row %v", r)
+		}
 	}
 }
 

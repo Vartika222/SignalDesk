@@ -7,12 +7,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 )
 
-// gradingSheet is the CSV notebook 03 exports. The page writes only the "faithful" and "correct"
-// columns; every other cell is written back byte for byte as it was read.
+// gradingSheet is the CSV notebook 03 exports. The page writes only the "faithful", "correct"
+// and "note" columns; every other cell is written back byte for byte as it was read.
 type gradingSheet struct {
 	mu        sync.Mutex
 	path      string
@@ -104,8 +105,12 @@ func (g *gradingSheet) Rows() ([]map[string]any, error) {
 }
 
 // Grade sets one row's faithful/correct cells to "1", "0", "" (not graded) or, for faithful, "na".
+// "note" takes any text; its column is added to the sheet with the first note.
 func (g *gradingSheet) Grade(id string, cells map[string]string) error {
 	for col, v := range cells {
+		if col == "note" {
+			continue
+		}
 		if col != "faithful" && col != "correct" {
 			return fmt.Errorf("column %q is not gradable", col)
 		}
@@ -119,6 +124,12 @@ func (g *gradingSheet) Grade(id string, cells map[string]string) error {
 	header, rows, err := g.read()
 	if err != nil {
 		return err
+	}
+	if _, ok := cells["note"]; ok && !slices.Contains(header, "note") {
+		header = append(header, "note")
+		for i := range rows {
+			rows[i] = append(rows[i], "")
+		}
 	}
 	return setCells(g.path, header, rows, id, cells)
 }

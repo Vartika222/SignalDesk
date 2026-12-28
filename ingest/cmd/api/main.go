@@ -139,7 +139,7 @@ func (s *server) gradingRows(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) grade(w http.ResponseWriter, r *http.Request) {
 	var cells map[string]string
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&cells); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&cells); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "bad JSON"})
 		return
 	}
