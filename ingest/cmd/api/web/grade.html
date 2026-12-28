@@ -17,10 +17,10 @@
 .q { font-size: 20px; line-height: 1.41; margin: 14px 0 16px; }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 @media (max-width: 680px) { .cols { grid-template-columns: 1fr; } }
-h3 { font-size: 13px; font-weight: 600; color: var(--dim); margin: 12px 0 6px; }
-.text { white-space: pre-wrap; font-size: 15px; overflow-wrap: anywhere; }
+h3 { font-size: 12px; font-weight: 600; color: var(--dim); margin: 12px 0 6px; }
+.text { white-space: pre-wrap; font-size: 14px; overflow-wrap: anywhere; }
 .cols blockquote { font-size: 14px; max-height: 220px; overflow: auto; }
-details { font-size: 13px; color: var(--dim); margin-top: 16px; }
+details { font-size: 12px; color: var(--dim); margin-top: 16px; }
 .grades { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 @media (max-width: 680px) { .grades { grid-template-columns: 1fr; } }
 fieldset { border: 0; padding: 0; margin: 0; }
@@ -32,11 +32,21 @@ legend { font-size: 14px; font-weight: 500; margin-bottom: 8px; }
 .saved { font-size: 12px; color: var(--dim); min-height: 18px; margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) { .progress div { transition: none; } }
 </style>
+<script>
+// Light unless you picked dark. Runs before the page shows, so it never flashes.
+const root = document.documentElement;
+try { root.dataset.theme = localStorage.getItem("signaldesk.theme") || "light"; } catch { root.dataset.theme = "light"; }
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".theme")) return;
+  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem("signaldesk.theme", root.dataset.theme); } catch { /* the choice lasts until you leave */ }
+});
+</script>
 </head>
 <body>
-<header class="site-top"><div class="wrap topbar">
+<header class="site-top"><div class="topbar">
   <span class="wordmark">Private tools</span>
-  <nav class="site-nav" aria-label="Pages"><a href="/grade" aria-current="page">Grade</a><a href="/label">Label</a></nav>
+  <nav class="site-nav" aria-label="Pages"><a href="/grade" aria-current="page">Grade</a><a href="/label">Label</a><button class="theme" type="button" aria-label="Switch between light and dark"></button></nav>
 </div></header>
 <div class="wrap narrow">
   <section class="intro">

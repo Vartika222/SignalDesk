@@ -5,6 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Signal Desk</title>
 <meta name="description" content="S&amp;P 500 earnings releases as they are filed: forecast raised, lowered or not sure, with the exact quote.">
+<script>
+// Light unless you picked dark. Runs before the page shows, so it never flashes.
+const root = document.documentElement;
+try { root.dataset.theme = localStorage.getItem("signaldesk.theme") || "light"; } catch { root.dataset.theme = "light"; }
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".theme")) return;
+  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem("signaldesk.theme", root.dataset.theme); } catch { /* the choice lasts until you leave */ }
+});
+</script>
 </head>
 <body>
 <div id="root"></div>

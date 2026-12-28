@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,20 +28,21 @@ type release struct {
 	Label      *string   `json:"label"`
 	Quote      *string   `json:"quote"`
 	Check      *string   `json:"check"` // why a label is what it is: exact, unclear_wording or model_disagrees
+	CIK        string    `json:"-"`
 }
 
 const joinLabel = ` LEFT JOIN signals s ON s.document_id = d.id AND s.kind = 'guidance_direction'
 	AND s.extractor LIKE '` + labelVersion + `/%'`
 
 const stored = `SELECT d.accession_no, c.ticker, c.name, d.published_at, 'done', NULL::float8, d.source_url,
-	s.value, s.quote, s.quote_check
+	s.value, s.quote, s.quote_check, c.cik
 	FROM documents d JOIN companies c ON c.id = d.company_id` + joinLabel + `
 	WHERE d.form = '8-K' AND d.doc_kind = 'ex99_1' `
 
 // shortcut: the newest 200 live filings, page through older ones when a season has filled the list.
 const live = `SELECT f.accession_no, c.ticker, coalesce(c.name, f.company), f.accepted_at, f.status,
 	CASE WHEN f.live THEN extract(epoch FROM f.first_seen_at - f.accepted_at)::float8 END, d.source_url,
-	s.value, s.quote, s.quote_check
+	s.value, s.quote, s.quote_check, f.cik
 	FROM filings f LEFT JOIN companies c ON c.cik = f.cik
 	LEFT JOIN documents d ON d.accession_no = f.accession_no AND d.doc_kind = 'ex99_1'` + joinLabel + `
 	WHERE f.status <> 'ignored' ORDER BY f.accepted_at DESC, f.accession_no LIMIT 200`
@@ -52,6 +55,12 @@ func (s *server) releases(ctx context.Context, sql string, args ...any) ([]relea
 	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[release])
 	if out == nil {
 		out = []release{}
+	}
+	names, _ := s.watchedNames() // without the list, the SEC's own spelling stays: "CINTAS CORP"
+	for i, x := range out {
+		if name := names[x.CIK]; name != "" {
+			out[i].Company = name
+		}
 	}
 	return out, err
 }
@@ -101,18 +110,12 @@ func (s *server) tape(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 503, map[string]string{"error": "no database: set DATABASE_URL"})
 		return
 	}
-	file, err := os.ReadFile(s.watched)
+	names, err := s.watchedNames()
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	ciks := []string{}
-	for _, line := range strings.Split(string(file), "\n") { // "AAPL 0000320193  # Apple Inc."
-		entry, _, _ := strings.Cut(line, "#")
-		if f := strings.Fields(entry); len(f) >= 2 {
-			ciks = append(ciks, f[1])
-		}
-	}
+	ciks := slices.Collect(maps.Keys(names))
 	list, err := s.releases(r.Context(), stored+`AND s.value IS NOT NULL AND d.published_at >= $1 AND c.cik = ANY($2)
 		ORDER BY d.published_at DESC, d.accession_no`, tapeSince, ciks)
 	if err != nil {
@@ -120,4 +123,20 @@ func (s *server) tape(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"releases": list})
+}
+
+// watchedNames reads the list the watcher follows, "AAPL 0000320193  # Apple Inc.", as CIK -> name.
+func (s *server) watchedNames() (map[string]string, error) {
+	file, err := os.ReadFile(s.watched)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	for _, line := range strings.Split(string(file), "\n") {
+		entry, name, _ := strings.Cut(line, "#")
+		if f := strings.Fields(entry); len(f) >= 2 && names[f[1]] == "" {
+			names[f[1]] = strings.TrimSpace(name)
+		}
+	}
+	return names, nil
 }

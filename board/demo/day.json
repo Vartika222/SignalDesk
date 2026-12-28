@@ -3,7 +3,7 @@
   {
    "id": "0000352541-26-000045",
    "ticker": "LNT",
-   "company": "ALLIANT ENERGY CORP",
+   "company": "Alliant Energy",
    "accepted_at": "2026-10-30T03:36:43+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -27,7 +27,7 @@
   {
    "id": "0000779152-26-000092",
    "ticker": "JKHY",
-   "company": "JACK HENRY & ASSOCIATES INC",
+   "company": "Jack Henry & Associates",
    "accepted_at": "2026-10-30T02:09:02+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -39,7 +39,7 @@
   {
    "id": "0001967680-26-000047",
    "ticker": "VLTO",
-   "company": "Veralto Corp",
+   "company": "Veralto",
    "accepted_at": "2026-10-30T02:01:44+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -51,7 +51,7 @@
   {
    "id": "0001628280-26-068265",
    "ticker": "ERIE",
-   "company": "ERIE INDEMNITY CO",
+   "company": "Erie Indemnity",
    "accepted_at": "2026-10-30T01:50:10+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -99,7 +99,7 @@
   {
    "id": "0001628280-26-068260",
    "ticker": "IR",
-   "company": "Ingersoll Rand Inc.",
+   "company": "Ingersoll Rand",
    "accepted_at": "2026-10-30T01:49:02+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -123,7 +123,7 @@
   {
    "id": "0001104659-26-120212",
    "ticker": "DLR",
-   "company": "DIGITAL REALTY TRUST, INC.",
+   "company": "Digital Realty",
    "accepted_at": "2026-10-30T01:47:20+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -135,7 +135,7 @@
   {
    "id": "0001628280-26-068243",
    "ticker": "SNDK",
-   "company": "Sandisk Corp",
+   "company": "Sandisk",
    "accepted_at": "2026-10-30T01:43:53+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -147,7 +147,7 @@
   {
    "id": "0001609711-26-000117",
    "ticker": "GDDY",
-   "company": "GoDaddy Inc.",
+   "company": "GoDaddy",
    "accepted_at": "2026-10-30T01:41:41+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -159,7 +159,7 @@
   {
    "id": "0000310764-26-000059",
    "ticker": "SYK",
-   "company": "STRYKER CORP",
+   "company": "Stryker Corporation",
    "accepted_at": "2026-10-30T01:41:16+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -171,7 +171,7 @@
   {
    "id": "0001060391-26-000326",
    "ticker": "RSG",
-   "company": "REPUBLIC SERVICES, INC.",
+   "company": "Republic Services",
    "accepted_at": "2026-10-30T01:40:27+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -183,7 +183,7 @@
   {
    "id": "0001628280-26-068233",
    "ticker": "MDLZ",
-   "company": "Mondelez International, Inc.",
+   "company": "Mondelez International",
    "accepted_at": "2026-10-30T01:39:58+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -195,7 +195,7 @@
   {
    "id": "0001679788-26-000121",
    "ticker": "COIN",
-   "company": "Coinbase Global, Inc.",
+   "company": "Coinbase",
    "accepted_at": "2026-10-30T01:39:03+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -207,7 +207,7 @@
   {
    "id": "0001193125-26-437799",
    "ticker": "WY",
-   "company": "WEYERHAEUSER CO",
+   "company": "Weyerhaeuser",
    "accepted_at": "2026-10-30T01:39:01+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -219,7 +219,7 @@
   {
    "id": "0000050863-26-000188",
    "ticker": "INTC",
-   "company": "INTEL CORP",
+   "company": "Intel",
    "accepted_at": "2026-10-30T01:38:53+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -231,7 +231,7 @@
   {
    "id": "0001110803-26-000202",
    "ticker": "ILMN",
-   "company": "ILLUMINA, INC.",
+   "company": "Illumina, Inc.",
    "accepted_at": "2026-10-30T01:37:40+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -243,7 +243,7 @@
   {
    "id": "0000829224-26-000154",
    "ticker": "SBUX",
-   "company": "STARBUCKS CORP",
+   "company": "Starbucks",
    "accepted_at": "2026-10-30T01:37:14+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -255,7 +255,7 @@
   {
    "id": "0000827052-26-000072",
    "ticker": "EIX",
-   "company": "EDISON INTERNATIONAL",
+   "company": "Edison International",
    "accepted_at": "2026-10-30T01:36:59+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -267,7 +267,7 @@
   {
    "id": "0000927066-26-000132",
    "ticker": "DVA",
-   "company": "DAVITA INC.",
+   "company": "DaVita",
    "accepted_at": "2026-10-30T01:36:43+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -279,7 +279,7 @@
   {
    "id": "0001193125-26-437783",
    "ticker": "RMD",
-   "company": "RESMED INC",
+   "company": "ResMed",
    "accepted_at": "2026-10-30T01:35:45+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -291,7 +291,7 @@
   {
    "id": "0001018724-26-000038",
    "ticker": "AMZN",
-   "company": "AMAZON COM INC",
+   "company": "Amazon",
    "accepted_at": "2026-10-30T01:35:27+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -303,7 +303,7 @@
   {
    "id": "0001093557-26-000193",
    "ticker": "DXCM",
-   "company": "DEXCOM INC",
+   "company": "Dexcom",
    "accepted_at": "2026-10-30T01:33:50+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -315,7 +315,7 @@
   {
    "id": "0000882095-26-000037",
    "ticker": "GILD",
-   "company": "GILEAD SCIENCES, INC.",
+   "company": "Gilead Sciences",
    "accepted_at": "2026-10-30T01:33:48+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -327,7 +327,7 @@
   {
    "id": "0001274494-26-000211",
    "ticker": "FSLR",
-   "company": "FIRST SOLAR, INC.",
+   "company": "First Solar",
    "accepted_at": "2026-10-30T01:33:20+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -339,7 +339,7 @@
   {
    "id": "0001628280-26-068202",
    "ticker": "MPWR",
-   "company": "MONOLITHIC POWER SYSTEMS, INC.",
+   "company": "Monolithic Power Systems",
    "accepted_at": "2026-10-30T01:31:11+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -351,7 +351,7 @@
   {
    "id": "0000882184-26-000119",
    "ticker": "DHI",
-   "company": "HORTON D R INC /DE/",
+   "company": "D. R. Horton",
    "accepted_at": "2026-10-29T22:21:14+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -363,7 +363,7 @@
   {
    "id": "0001628280-26-068051",
    "ticker": "BG",
-   "company": "Bunge Global SA",
+   "company": "Bunge Global",
    "accepted_at": "2026-10-29T18:30:08+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -375,7 +375,7 @@
   {
    "id": "0001628280-26-068046",
    "ticker": "HSY",
-   "company": "HERSHEY CO",
+   "company": "Hershey Company (The)",
    "accepted_at": "2026-10-29T17:57:18+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -387,7 +387,7 @@
   {
    "id": "0000105634-26-000132",
    "ticker": "EME",
-   "company": "EMCOR Group, Inc.",
+   "company": "Emcor",
    "accepted_at": "2026-10-29T17:57:14+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -399,7 +399,7 @@
   {
    "id": "0000820027-26-000050",
    "ticker": "AMP",
-   "company": "AMERIPRISE FINANCIAL INC",
+   "company": "Ameriprise Financial",
    "accepted_at": "2026-10-29T17:47:21+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -423,7 +423,7 @@
   {
    "id": "0001141391-26-000122",
    "ticker": "MA",
-   "company": "Mastercard Inc",
+   "company": "Mastercard",
    "accepted_at": "2026-10-29T17:34:22+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -447,7 +447,7 @@
   {
    "id": "0000849395-26-000012",
    "ticker": "CRH",
-   "company": "CRH PUBLIC LTD CO",
+   "company": "CRH plc",
    "accepted_at": "2026-10-29T17:11:19+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -459,7 +459,7 @@
   {
    "id": "0001104659-26-119880",
    "ticker": "ICE",
-   "company": "Intercontinental Exchange, Inc.",
+   "company": "Intercontinental Exchange",
    "accepted_at": "2026-10-29T17:00:27+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -483,7 +483,7 @@
   {
    "id": "0000783325-26-000104",
    "ticker": "WEC",
-   "company": "WEC ENERGY GROUP, INC.",
+   "company": "WEC Energy Group",
    "accepted_at": "2026-10-29T16:57:11+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -495,7 +495,7 @@
   {
    "id": "0001783180-26-000035",
    "ticker": "CARR",
-   "company": "CARRIER GLOBAL Corp",
+   "company": "Carrier Global",
    "accepted_at": "2026-10-29T16:56:46+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -507,7 +507,7 @@
   {
    "id": "0001792789-26-000062",
    "ticker": "DASH",
-   "company": "DoorDash, Inc.",
+   "company": "DoorDash",
    "accepted_at": "2026-10-29T16:51:00+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -519,7 +519,7 @@
   {
    "id": "0000010456-26-000004",
    "ticker": "BAX",
-   "company": "BAXTER INTERNATIONAL INC",
+   "company": "Baxter International",
    "accepted_at": "2026-10-29T16:48:09+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -531,7 +531,7 @@
   {
    "id": "0001654954-26-009199",
    "ticker": "LIN",
-   "company": "LINDE PLC",
+   "company": "Linde plc",
    "accepted_at": "2026-10-29T16:40:44+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -543,7 +543,7 @@
   {
    "id": "0001501585-26-000054",
    "ticker": "HII",
-   "company": "HUNTINGTON INGALLS INDUSTRIES, INC.",
+   "company": "Huntington Ingalls Industries",
    "accepted_at": "2026-10-29T16:38:09+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -555,7 +555,7 @@
   {
    "id": "0000105770-26-000118",
    "ticker": "WST",
-   "company": "WEST PHARMACEUTICAL SERVICES INC",
+   "company": "West Pharmaceutical Services",
    "accepted_at": "2026-10-29T16:36:28+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -567,7 +567,7 @@
   {
    "id": "0001113169-26-000003",
    "ticker": "TROW",
-   "company": "PRICE T ROWE GROUP INC",
+   "company": "T. Rowe Price",
    "accepted_at": "2026-10-29T16:35:59+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -579,7 +579,7 @@
   {
    "id": "0000014272-26-000022",
    "ticker": "BMY",
-   "company": "BRISTOL MYERS SQUIBB CO",
+   "company": "Bristol Myers Squibb",
    "accepted_at": "2026-10-29T16:35:52+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -591,7 +591,7 @@
   {
    "id": "0001104659-26-119857",
    "ticker": "HWM",
-   "company": "Howmet Aerospace Inc.",
+   "company": "Howmet Aerospace",
    "accepted_at": "2026-10-29T16:35:34+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -603,7 +603,7 @@
   {
    "id": "0000764180-26-000112",
    "ticker": "MO",
-   "company": "ALTRIA GROUP, INC.",
+   "company": "Altria",
    "accepted_at": "2026-10-29T16:34:43+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -615,7 +615,7 @@
   {
    "id": "0000879169-26-000063",
    "ticker": "INCY",
-   "company": "INCYTE CORP",
+   "company": "Incyte",
    "accepted_at": "2026-10-29T16:33:57+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -627,7 +627,7 @@
   {
    "id": "0000059478-26-000104",
    "ticker": "LLY",
-   "company": "ELI LILLY & Co",
+   "company": "Lilly (Eli)",
    "accepted_at": "2026-10-29T16:33:30+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -639,7 +639,7 @@
   {
    "id": "0001171843-26-006957",
    "ticker": "NCLH",
-   "company": "Norwegian Cruise Line Holdings Ltd.",
+   "company": "Norwegian Cruise Line Holdings",
    "accepted_at": "2026-10-29T16:30:29+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -651,7 +651,7 @@
   {
    "id": "0001193125-26-436949",
    "ticker": "PWR",
-   "company": "QUANTA SERVICES, INC.",
+   "company": "Quanta Services",
    "accepted_at": "2026-10-29T16:28:06+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -663,7 +663,7 @@
   {
    "id": "0000091142-26-000102",
    "ticker": "AOS",
-   "company": "SMITH A O CORP",
+   "company": "A. O. Smith",
    "accepted_at": "2026-10-29T16:27:16+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -675,7 +675,7 @@
   {
    "id": "0001140361-26-041095",
    "ticker": "VMC",
-   "company": "Vulcan Materials CO",
+   "company": "Vulcan Materials Company",
    "accepted_at": "2026-10-29T16:25:38+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -687,7 +687,7 @@
   {
    "id": "0001193125-26-436941",
    "ticker": "KIM",
-   "company": "KIMCO REALTY CORP",
+   "company": "Kimco Realty",
    "accepted_at": "2026-10-29T16:24:49+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -723,7 +723,7 @@
   {
    "id": "0000008818-26-000162",
    "ticker": "AVY",
-   "company": "Avery Dennison Corp",
+   "company": "Avery Dennison",
    "accepted_at": "2026-10-29T16:16:05+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -735,7 +735,7 @@
   {
    "id": "0001104659-26-119825",
    "ticker": "MRK",
-   "company": "Merck & Co., Inc.",
+   "company": "Merck & Co.",
    "accepted_at": "2026-10-29T16:13:01+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -747,7 +747,7 @@
   {
    "id": "0001466258-26-000001",
    "ticker": "TT",
-   "company": "Trane Technologies plc",
+   "company": "Trane Technologies",
    "accepted_at": "2026-10-29T16:10:47+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -759,7 +759,7 @@
   {
    "id": "0001058290-26-000039",
    "ticker": "CTSH",
-   "company": "COGNIZANT TECHNOLOGY SOLUTIONS CORP",
+   "company": "Cognizant",
    "accepted_at": "2026-10-29T16:09:40+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -771,7 +771,7 @@
   {
    "id": "0000217346-26-000043",
    "ticker": "TXT",
-   "company": "TEXTRON INC",
+   "company": "Textron",
    "accepted_at": "2026-10-29T16:09:17+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -783,7 +783,7 @@
   {
    "id": "0000018230-26-000052",
    "ticker": "CAT",
-   "company": "CATERPILLAR INC",
+   "company": "Caterpillar Inc.",
    "accepted_at": "2026-10-29T16:03:40+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -795,7 +795,7 @@
   {
    "id": "0000202058-26-000084",
    "ticker": "LHX",
-   "company": "L3HARRIS TECHNOLOGIES, INC. /DE/",
+   "company": "L3Harris",
    "accepted_at": "2026-10-29T15:34:22+05:30",
    "status": "done",
    "seconds_to_see": null,
@@ -807,7 +807,7 @@
   {
    "id": "0001171843-26-006942",
    "ticker": "WTW",
-   "company": "WILLIS TOWERS WATSON PLC",
+   "company": "Willis Towers Watson",
    "accepted_at": "2026-10-29T15:32:19+05:30",
    "status": "done",
    "seconds_to_see": null,

@@ -63,7 +63,8 @@ function Latest({ releases, calls, updated }) {
   return (
     <section className="section wrap" aria-labelledby="latest">
       <div className="head">
-        <h2 id="latest" className="h-lg">Every report, all&nbsp;year</h2>
+        <p className="overline">The tape / 2026</p>
+          <h2 id="latest" className="h-lg">Every report, all&nbsp;year</h2>
         <p className="lede">{n.all.toLocaleString("en")} S&amp;P 500 earnings releases since January 2026. {n.raised} clearly raised a forecast and {n.lowered} cut one.{updated && ` The SEC was last checked on ${dayOf(updated).split(", ")[1]} at ${clock(updated)} ET.`}</p>
       </div>
       <ul className="latest">{calls.slice(0, 7).map((r) => (
@@ -78,7 +79,8 @@ function BusiestDay() {
   return (
     <section className="section wrap" id="day" aria-labelledby="day-title">
       <div className="head">
-        <h2 id="day-title" className="h-lg">69 reports in one day</h2>
+        <p className="overline">Busiest day / 29 October</p>
+          <h2 id="day-title" className="h-lg">69 reports in one day</h2>
         <p className="lede">29 October 2026 was the year’s busiest. Each square is one company, landing in the order the SEC received it. Twenty clearly raised or cut their forecast.</p>
       </div>
       <Day />
@@ -91,6 +93,7 @@ function Proof() {
   return (
     <section className="section wrap" id="how" aria-labelledby="proof">
       <div className="head">
+        <p className="overline">Proof</p>
         <h2 id="proof" className="h-lg">No line, no&nbsp;claim</h2>
         <p className="lede">Every call comes with the sentence behind it, copied from the filing. Plain code checks that the sentence is really there.</p>
       </div>
@@ -101,7 +104,7 @@ function Proof() {
           <blockquote><mark>{e.quote}</mark></blockquote>
           <div className="lines" aria-hidden="true"><i /><i style={{ width: "88%" }} /><i /><i style={{ width: "40%" }} /></div>
         </figure>
-        <div className="dark">
+        <div className="dark on-carbon">
           <h3>What Signal Desk says</h3>
           <Pixel name="lowered" size={104} />
           <p className="say">XRX lowered</p>
@@ -121,7 +124,7 @@ function Ask() {
   return (
     <section className="section wrap" aria-labelledby="ask">
       <div className="split">
-        <div className="dark chat">
+        <div className="dark on-carbon chat">
           <p className="q">What were Apple’s total net sales for fiscal 2026?</p>
           <p className="a">$478,834 million.<span>“Total net sales | $478,834”</span><em><Pixel name="check" size={12} />Found in Apple’s 10-K</em></p>
           <p className="q">What will its share price be next year?</p>
@@ -146,7 +149,8 @@ function Scores() {
   return (
     <section className="section wrap" aria-labelledby="scores">
       <div className="head">
-        <h2 id="scores" className="h-lg">Marked by hand, misses&nbsp;included</h2>
+        <p className="overline">Test scores</p>
+          <h2 id="scores" className="h-lg">Marked by hand, misses&nbsp;included</h2>
         <p className="lede">The first version’s answers to 55 test questions it had never seen. A newer version is being graded now.</p>
       </div>
       <dl className="scores">{SCORES.map(([what, n, of]) => (
@@ -169,6 +173,7 @@ export function Landing() {
       <Ticker calls={calls} />
       <main>
         <section className="hero wrap">
+          <p className="overline">S&amp;P 500 earnings</p>
           <h1 className="h-display">Raised, lowered, or&nbsp;not&nbsp;sure</h1>
           <p className="lede">Signal Desk reads every S&amp;P 500 earnings release, tells you who raised or cut their forecast, and shows the exact sentence.</p>
           <div className="cluster"><a className="btn fill" href={pageLink("terminal")}>Open the terminal</a><a className="btn" href="#how">How it works</a></div>

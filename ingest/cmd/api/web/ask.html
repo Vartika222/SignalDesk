@@ -19,19 +19,29 @@ form { display: grid; gap: 16px; }
 .claim { animation: fade-up .6s cubic-bezier(.2,.7,.1,1) both; animation-delay: calc(var(--i, 0) * 120ms + 200ms); display: grid; grid-template-columns: 24px 1fr; gap: 12px; padding: 16px 0; border-top: 1px solid var(--line); }
 .claim:first-of-type { border-top: 0; padding-top: 0; }
 .tick { font-weight: 600; }
-.tick.ok { color: var(--text); } .tick.no { color: var(--error); }
+.tick.ok { color: var(--text); } .tick.no { color: var(--text); }
 .passage { border-top: 1px solid var(--line); padding: 14px 0; }
 .passage:first-of-type { border-top: 0; padding-top: 0; }
 .passage summary { font-size: 14px; }
 .ptext { white-space: pre-wrap; font-size: 14px; line-height: 1.6; color: var(--dim);
   max-height: 360px; overflow: auto; margin-top: 12px; padding: 16px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-cards); }
 </style>
+<script>
+// Light unless you picked dark. Runs before the page shows, so it never flashes.
+const root = document.documentElement;
+try { root.dataset.theme = localStorage.getItem("signaldesk.theme") || "light"; } catch { root.dataset.theme = "light"; }
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".theme")) return;
+  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem("signaldesk.theme", root.dataset.theme); } catch { /* the choice lasts until you leave */ }
+});
+</script>
 </head>
 <body>
-<header class="site-top"><div class="wrap topbar">
-  <a class="wordmark" href="/">Signal Desk</a>
+<header class="site-top"><div class="topbar">
+  <a class="wordmark" href="/terminal">Signal Desk</a>
   <nav class="site-nav" aria-label="Pages">
-    <a href="/terminal">Terminal</a><a href="/ask" aria-current="page">Ask</a>
+    <a href="/">About</a><a href="/terminal">Terminal</a><a href="/ask" aria-current="page">Ask</a><button class="theme" type="button" aria-label="Switch between light and dark"></button>
   </nav>
 </div></header>
 <div class="wrap narrow">
@@ -131,7 +141,7 @@ $("f").addEventListener("submit", async (e) => {
   } finally { $("go").disabled = false; }
 });
 </script>
-<footer class="site"><div class="wrap">
+<footer class="site on-carbon"><div class="wrap">
   <div><p class="big">Signal Desk</p><p>Research only, not investment advice.</p></div>
   <ul><li><a href="https://github.com/Vartika222/SignalDesk">Source on GitHub</a></li></ul>
 </div></footer>

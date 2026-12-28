@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pixel } from "./pixels.jsx";
 import { COMMANDS, LABELS, age, byCompany, command, counts, dayText, expected, note, quote, weekOf, weeks } from "./releases.js";
-import { DEMO, Label, Loading, Problem, clock, dayOf, pageLink, useTape } from "./ui.jsx";
+import { ABOUT, DEMO, Label, Loading, Problem, ThemeSwitch, clock, dayOf, pageLink, useTape } from "./ui.jsx";
 import { FollowButton, NotifySwitch, useFollows } from "./watch.jsx";
 
 const FILTERS = { all: "All", raised: "Raised", lowered: "Lowered", not_sure: "Not sure", watch: "Watchlist" };
 const PAGE = 150;
+const month = (w) => dayText(w.week).split(" ")[1];
 const shortDay = (t) => dayOf(t).split(", ")[1].replace(/ \d+$/, ""); // "17 Dec"
 
 function Now() {
@@ -81,7 +82,7 @@ function Desk({ releases, updated, start, error }) {
   return (
     <div className="terminal">
       <header className="bar">
-        <a className="wordmark" href={DEMO ? "./" : "/"}>Signal Desk</a>
+        <a className="wordmark" href={pageLink("terminal")}>Signal Desk</a>
         <form className="command" onSubmit={(e) => { e.preventDefault(); run(text); }} role="search">
           <span aria-hidden="true">&gt;</span>
           <input ref={line} list="commands" value={text} autoComplete="off" spellCheck="false" aria-label="Company or command" placeholder="Company, ticker or command"
@@ -93,8 +94,8 @@ function Desk({ releases, updated, start, error }) {
             {names.map((c) => <option key={c.ticker} value={`${c.ticker} · ${c.name}`} />)}
           </datalist>
         </form>
-        <a className="ask-link" href={pageLink("ask")}>{DEMO ? "Answers" : "Ask"}</a>
         <span className="state"><Feed updated={updated} /><Now /></span>
+        <nav className="bar-links" aria-label="Pages"><a href={pageLink("ask")}>{DEMO ? "Answers" : "Ask"}</a><a href={ABOUT}>About</a><ThemeSwitch /></nav>
       </header>
       {(problem || error) && <p className="problem" role="alert">{problem || `Can’t refresh: ${error}`}</p>}
 
@@ -136,7 +137,7 @@ function Desk({ releases, updated, start, error }) {
 
 function Company({ r, list, next, onPick }) {
   return (
-    <section className="pane company" aria-label="Selected company" aria-live="polite">
+    <section className="pane company on-carbon" aria-label="Selected company" aria-live="polite">
       <header><h2>{r.ticker ?? "New"}</h2>{r.ticker && <FollowButton ticker={r.ticker} />}</header>
       <div className="scroll pad">
         <p className="name">{r.company}</p>
@@ -171,7 +172,7 @@ function Trend({ releases, week, onWeek }) {
           <button key={x.week} aria-pressed={x.week === week} onClick={() => onWeek(x.week)} onMouseEnter={() => setOver(x.week)} onFocus={() => setOver(x.week)} onBlur={() => setOver(null)}
             aria-label={`Week of ${dayText(x.week)}: ${x.raised} raised, ${x.lowered} lowered, ${x.all} reports`}>
             <i className="up" style={{ height: `${(100 * x.raised) / top}%` }} /><i className="down" style={{ height: `${(100 * x.lowered) / low}%` }} />
-            {(i === 0 || dayText(x.week).split(" ")[1] !== dayText(list[i - 1].week).split(" ")[1]) && <span aria-hidden="true">{dayText(x.week).split(" ")[1]}</span>}
+            {i > 0 && month(x) !== month(list[i - 1]) && <span aria-hidden="true">{month(x)}</span>}
           </button>
         ))}
       </div>

@@ -58,12 +58,19 @@ const NAV = DEMO
 /** The app has /terminal, the demo ?page=terminal. Asking needs the local model, so the demo links to saved answers. */
 export const pageLink = (name) => (DEMO ? `?page=${name === "ask" ? "answers" : name}` : `/${name}`);
 
+export const ABOUT = DEMO ? "./" : "/";
+
+/** The script in index.html listens for the click and remembers the choice. */
+export const ThemeSwitch = () => <button className="theme" type="button" aria-label="Switch between light and dark" />;
+
 export function TopBar({ current }) {
   return (
-    <header className="site-top"><div className="wrap topbar">
-      <a className="wordmark" href={DEMO ? "./" : "/"}>Signal Desk</a>
+    <header className="site-top"><div className="topbar">
+      <a className="wordmark" href={pageLink("terminal")}>Signal Desk</a>
       <nav className="site-nav" aria-label="Pages">
+        <a href={ABOUT} aria-current={current === "/" ? "page" : undefined}>About</a>
         {Object.entries(NAV).map(([name, text]) => <a key={name} href={pageLink(name)} aria-current={current === pageLink(name) ? "page" : undefined}>{text}</a>)}
+        <ThemeSwitch />
       </nav>
     </div></header>
   );
@@ -71,7 +78,7 @@ export function TopBar({ current }) {
 
 export function Footer() {
   return (
-    <footer className="site"><div className="wrap">
+    <footer className="site on-carbon"><div className="wrap">
       <div><p className="big">Signal Desk</p><p>Research only, not investment advice.</p></div>
       <Blocks className="foot-blocks" rows={["....oooo", "yyyoo...", "..bbbb.."]} />
       <ul>

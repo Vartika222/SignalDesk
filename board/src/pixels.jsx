@@ -24,7 +24,7 @@ export function Pixel({ name, size = 14, ...rest }) {
   );
 }
 
-const INK = { k: "var(--fill)", o: "var(--khaki)", y: "var(--accent)", b: "var(--hover)", ".": "none" };
+const INK = { k: "var(--fill)", o: "var(--khaki)", y: "var(--yellow)", b: "var(--hover)", ".": "none" };
 
 /** Stray blocks: each row is a string of k (carbon), o (khaki), y (yellow), b (bone) and "." (gap). */
 export function Blocks({ rows, size = 12, className = "" }) {

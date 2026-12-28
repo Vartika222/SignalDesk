@@ -83,7 +83,7 @@ func TestBoard(t *testing.T) {
 	if err := os.WriteFile(s.watched, []byte("# S&P 500\nAAA 01  # Aaa\nAAA.B 01  # Aaa\nBBB 02  # Bbb\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if tape := get("/api/tape", 200); len(tape) != 1 || tape[0].Accession != "a-1" {
+	if tape := get("/api/tape", 200); len(tape) != 1 || tape[0].Accession != "a-1" || tape[0].Company != "Aaa" {
 		t.Fatalf("the tape holds releases with a current label only: %+v", tape)
 	}
 	os.WriteFile(s.watched, []byte("BBB 02  # Bbb\n"), 0o644)
