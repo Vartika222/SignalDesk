@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { EXAMPLES, age, alertsFor, arrived, columns, counts, findTicker, fresh, note, quote, recent } from "./releases.js";
+import { EXAMPLES, age, arrived, byCompany, columns, command, counts, dayText, expected, findTicker, fresh, merge, note, quote, recent, weekOf, weeks } from "./releases.js";
 
 const day = [{ id: "c", label: "raised" }, { id: "b", label: null }, { id: "a", label: "not_sure" }]; // newest first
 
@@ -40,11 +40,6 @@ const board = [
   { id: "3", ticker: "NKE", label: null }, { id: "2", ticker: "XRX", label: "lowered" }, { id: "1", ticker: "NKE", label: "not_sure" },
 ];
 
-test("alerts: following nobody shows raises and cuts; following shows everything those companies filed", () => {
-  assert.deepEqual(alertsFor(board, []).map((r) => r.id), ["2"]);
-  assert.deepEqual(alertsFor(board, ["NKE"]).map((r) => r.id), ["1"]);
-});
-
 test("each release is news once, only for followers, and not when alerts are first turned on", () => {
   const first = fresh(board, ["NKE"], null);
   assert.deepEqual(first.news, []);
@@ -66,9 +61,9 @@ test("companies are found by ticker or by a name only one of them has", () => {
 });
 
 test("the landing page's examples are in the saved day, with that label", () => {
-  const { day: saved } = JSON.parse(readFileSync(new URL("../demo/data.json", import.meta.url)));
+  const { releases: saved } = JSON.parse(readFileSync(new URL("../demo/day.json", import.meta.url)));
   for (const [label, e] of Object.entries(EXAMPLES)) {
-    const r = saved.find((x) => x.ticker === e.ticker);
+    const r = saved.find((x) => x.url === e.url);
     assert.equal(r.label, label);
     assert.equal(quote(r), e.quote);
   }
@@ -78,13 +73,42 @@ test("the landing page's examples are in the saved day, with that label", () => 
 test("chart columns use US time, keep empty ones, and put raises first", () => {
   const at = (id, accepted_at, label) => ({ id, accepted_at, label });
   const list = [at("late", "2026-10-29T22:10:00Z", "raised"), at("ns", "2026-10-29T20:05:00Z", "not_sure"), at("up", "2026-10-29T20:55:00Z", "raised"), at("new", "2026-10-29T20:01:00Z", null)];
-  assert.deepEqual(columns(list, "hour").map((c) => [c.text, c.items.map((r) => r.id)]), [["16:00", ["up", "ns", "new"]], ["17:00", []], ["18:00", ["late"]]]);
-  // 02:00 UTC is still the evening before in New York
-  assert.deepEqual(columns([at("a", "2026-10-30T02:00:00Z", "raised")], "day").map((c) => c.text), ["29 Oct"]);
-  assert.deepEqual(columns([], "day"), []);
+  assert.deepEqual(columns(list).map((c) => [c.text, c.items.map((r) => r.id)]), [["16:00", ["up", "ns", "new"]], ["17:00", []], ["18:00", ["late"]]]);
+  assert.deepEqual(columns([]), []);
 });
 
 test("recent keeps 14 US days", () => {
   const list = ["2026-12-28T15:00:00Z", "2026-12-15T15:00:00Z", "2026-12-14T15:00:00Z"].map((accepted_at) => ({ accepted_at }));
   assert.equal(recent(list, Date.parse("2026-12-28T16:00:00Z")).length, 2);
+});
+
+test("what is live now sits on top of the history, once", () => {
+  const live = [{ id: "b", label: "raised", accepted_at: "2026-12-17T10:00:00Z" }];
+  const tape = [{ id: "c", accepted_at: "2026-12-18T10:00:00Z" }, { id: "b", label: null, accepted_at: "2026-12-17T10:00:00Z" }, { id: "a", accepted_at: "2026-12-01T10:00:00Z" }];
+  const all = merge(live, tape);
+  assert.deepEqual(all.map((r) => r.id), ["c", "b", "a"]);
+  assert.equal(all[1].label, "raised");
+});
+
+test("weeks start on Monday in New York and quiet weeks stay", () => {
+  // 02:00 UTC on Monday is still Sunday evening in New York, so the week before
+  const list = ["2026-10-26T02:00:00Z", "2026-10-26T15:00:00Z", "2026-11-13T15:00:00Z"].map((accepted_at) => ({ accepted_at, label: "raised" }));
+  assert.equal(dayText(weekOf(list[1].accepted_at), { weekday: "short" }), "Mon 26 Oct");
+  assert.deepEqual(weeks(list).map((w) => [dayText(w.week), w.raised]), [["19 Oct", 1], ["26 Oct", 1], ["2 Nov", 0], ["9 Nov", 1]]);
+});
+
+test("the next report is expected 52 weeks after last year's", () => {
+  const r = (ticker, day) => ({ ticker, company: ticker, accepted_at: `${day}T21:00:00Z` });
+  const now = Date.parse("2026-12-28T15:00:00Z");
+  const list = [r("JPM", "2026-10-14"), r("JPM", "2026-04-14"), r("JPM", "2026-01-14"), r("EARLY", "2026-12-22"), r("EARLY", "2026-01-05"), r("NEW", "2026-12-01")];
+  assert.deepEqual(expected(byCompany(list), now).map((e) => [e.ticker, dayText(e.day, { weekday: "short" })]),
+    [["JPM", "Wed 13 Jan"], ["NEW", "Tue 30 Nov"], ["EARLY", "Tue 21 Dec"]]);
+});
+
+test("the command line takes filters, tickers and names", () => {
+  const list = [{ ticker: "ALL", name: "Allstate" }, { ticker: "XRX", name: "Xerox" }];
+  assert.deepEqual(command(list, " Raised "), { filter: "raised" });
+  assert.deepEqual(command(list, "all"), { ticker: "ALL" });
+  assert.deepEqual(command(list, "xerox"), { ticker: "XRX" });
+  assert.equal(command(list, "buy"), null);
 });

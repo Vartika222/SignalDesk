@@ -1,4 +1,4 @@
-// Command api serves the public site (landing, dashboard, live board, ask) and forwards questions to the
+// Command api serves the public site (landing, terminal, ask) and forwards questions to the
 // Python answer worker (`uv run signaldesk worker`), which holds the search models and the LLM.
 // The owner's grading and labelling pages write files, so they get their own address on this machine only.
 package main
@@ -187,13 +187,16 @@ func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ask", page("ask.html"))
 	mux.HandleFunc("GET /style.css", page("style.css"))
-	for _, path := range []string{"GET /{$}", "GET /dashboard", "GET /live", "GET /replay", "GET /alerts", "GET /company/{ticker}"} {
+	for _, path := range []string{"GET /{$}", "GET /terminal", "GET /company/{ticker}"} {
 		mux.HandleFunc(path, page("board/index.html")) // the React app, built from board/ by `make api`
 	}
+	for _, old := range []string{"/dashboard", "/live", "/alerts"} {
+		mux.Handle("GET "+old, http.RedirectHandler("/terminal", http.StatusMovedPermanently))
+	}
+	mux.Handle("GET /replay", http.RedirectHandler("/#day", http.StatusMovedPermanently))
 	mux.Handle("GET /board/assets/", http.FileServerFS(web))
 	mux.HandleFunc("GET /api/board", s.board)
-	mux.HandleFunc("GET /api/company/{ticker}", s.company)
-	mux.HandleFunc("GET /api/followable", s.followable)
+	mux.HandleFunc("GET /api/tape", s.tape)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]bool{"ok": true}) })
 	mux.HandleFunc("POST /api/ask", s.ask)
 	mux.HandleFunc("GET /api/companies", s.companies)

@@ -1,9 +1,13 @@
-# Publishes the replay demo to GitHub Pages. Needs Settings > Pages > Source set to "GitHub Actions" once.
-name: demo
+# Publishes the public site to GitHub Pages: on every push that changes it, and every hour with what the SEC has
+# published since. Needs Settings > Pages > Source set to "GitHub Actions" once, and for the hourly update a secret
+# SEC_USER_AGENT ("Name email", which the SEC asks of automated readers). Without the secret only pushes publish.
+name: site
 on:
   push:
     branches: [main]
     paths: ["board/**", "ingest/cmd/api/web/style.css", ".github/workflows/pages.yml"]
+  schedule:
+    - cron: "23 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -16,11 +20,52 @@ concurrency: pages
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
+    services:
+      db:
+        image: pgvector/pgvector:0.8.0-pg17
+        env:
+          POSTGRES_USER: signaldesk
+          POSTGRES_PASSWORD: signaldesk
+          POSTGRES_DB: signaldesk
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U signaldesk" --health-interval 2s --health-retries 30
+    env:
+      DATABASE_URL: postgresql://signaldesk:signaldesk@localhost:5433/signaldesk
+      SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+      SIGNALDESK_LLM: ollama
+      ONLINE: https://vartika222.github.io/SignalDesk/tape.json
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --python 3.12
+      - name: Start from the tape already online
+        run: |
+          uv run signaldesk db migrate
+          code=$(curl -sSL -o /tmp/online.json -w '%{http_code}' "$ONLINE")
+          # Only a 404 means "nothing online yet". Anything else must not quietly drop releases.
+          if [ "$code" = 404 ]; then cp board/demo/tape.json /tmp/online.json; elif [ "$code" != 200 ]; then exit 1; fi
+          uv run signaldesk tape-online /tmp/online.json
+      - uses: actions/setup-go@v5
+        if: env.SEC_USER_AGENT != ''
+        with:
+          go-version: "1.25"
+      - name: Store and label what the SEC has published since
+        if: env.SEC_USER_AGENT != ''
+        run: |
+          (cd ingest && go build -o ../bin/ingest ./cmd/ingest)
+          ./bin/ingest -watch -once -tickers-file eval/universe/sp500_current.tickers
+          if [ -d data/raw ]; then # something new was stored
+            docker run -d --name ollama -p 11434:11434 ollama/ollama
+            until curl -sf localhost:11434/api/version; do sleep 1; done
+            docker exec ollama ollama pull qwen2.5:7b
+            uv run signaldesk season-label
+          fi
+          uv run signaldesk tape --add
       - uses: actions/setup-node@v4
         with:
           node-version: "24"

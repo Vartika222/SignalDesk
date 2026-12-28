@@ -24,7 +24,7 @@ export function Pixel({ name, size = 14, ...rest }) {
   );
 }
 
-const INK = { k: "var(--color-carbon)", o: "var(--color-khaki)", y: "var(--color-yellow)", b: "var(--color-bone)", ".": "none" };
+const INK = { k: "var(--fill)", o: "var(--khaki)", y: "var(--accent)", b: "var(--hover)", ".": "none" };
 
 /** Stray blocks: each row is a string of k (carbon), o (khaki), y (yellow), b (bone) and "." (gap). */
 export function Blocks({ rows, size = 12, className = "" }) {
@@ -43,5 +43,5 @@ export function Checker({ className = "" }) {
     const u = (x - 30) / 30, v = (y - 15) / 15, a = Math.atan2(v, u);
     if (Math.hypot(u, v) < 0.72 + 0.16 * Math.sin(3 * a + 0.6) + 0.1 * Math.sin(5 * a) && (x + y) % 2) cells.push(`M${x} ${y}h1v1h-1z`);
   }
-  return <svg className={`checker ${className}`} viewBox="0 0 60 30" shapeRendering="crispEdges" aria-hidden="true"><path d={cells.join("")} fill="var(--color-ash)" /></svg>;
+  return <svg className={`checker ${className}`} viewBox="0 0 60 30" shapeRendering="crispEdges" aria-hidden="true"><path d={cells.join("")} fill="var(--line)" /></svg>;
 }

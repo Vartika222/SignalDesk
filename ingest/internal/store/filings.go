@@ -76,6 +76,12 @@ func (s *Store) Finish(ctx context.Context, accession string) error {
 	return err
 }
 
+// Unfinished counts filings still waiting to be stored, or given up on.
+func (s *Store) Unfinished(ctx context.Context) (n int, err error) {
+	err = s.pool.QueryRow(ctx, `SELECT count(*) FROM filings WHERE status IN ('queued', 'failed')`).Scan(&n)
+	return n, err
+}
+
 // Retry records an error and tries again after wait, or gives up when final is set.
 func (s *Store) Retry(ctx context.Context, accession string, cause error, wait time.Duration, final bool) error {
 	_, err := s.pool.Exec(ctx, `UPDATE filings SET last_error = $2, next_attempt_at = now() + $3::interval,

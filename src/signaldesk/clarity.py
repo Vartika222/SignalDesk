@@ -307,7 +307,7 @@ def label_board(conn: psycopg.Connection, day: date, *, backend: Backend | None 
     """Label what the board shows besides live filings: every release from one past US day (the replay), and
     the last 8 releases of each company on the board (its page). Skips what already has a label."""
     b = backend or default_backend()
-    rows = conn.execute(
+    return _label_all(conn, conn.execute(
         """WITH releases AS (
              SELECT id, company_id, raw_path, published_at,
                     (published_at AT TIME ZONE 'America/New_York')::date = %(day)s AS replay,
@@ -321,7 +321,22 @@ def label_board(conn: psycopg.Connection, day: date, *, backend: Backend | None 
              AND NOT EXISTS (SELECT 1 FROM signals s WHERE s.document_id = r.id AND s.kind = %(kind)s
                              AND s.extractor = %(extractor)s)
            ORDER BY replay DESC, published_at DESC""",
-        {"day": day, "kind": KIND, "extractor": extractor(b)}).fetchall()
+        {"day": day, "kind": KIND, "extractor": extractor(b)}).fetchall(), b)
+
+
+def label_since(conn: psycopg.Connection, since: date, ciks: list[str], *,
+                backend: Backend | None = None) -> int:
+    """Label every release these companies filed since a day, newest first: the terminal's history."""
+    b = backend or default_backend()
+    return _label_all(conn, conn.execute(
+        """SELECT d.id, d.raw_path FROM documents d JOIN companies c ON c.id = d.company_id
+           WHERE d.form = '8-K' AND d.doc_kind = 'ex99_1' AND d.published_at >= %s AND c.cik = ANY(%s)
+             AND NOT EXISTS (SELECT 1 FROM signals s WHERE s.document_id = d.id AND s.kind = %s
+                             AND s.extractor = %s)
+           ORDER BY d.published_at DESC""", (since, ciks, KIND, extractor(b))).fetchall(), b)
+
+
+def _label_all(conn: psycopg.Connection, rows: list[tuple[int, str]], b: Backend) -> int:
     for n, (doc_id, raw_path) in enumerate(rows, 1):
         save_alert(conn, doc_id, (settings.data_dir / raw_path).read_bytes(), backend=b)
         if n % 25 == 0:

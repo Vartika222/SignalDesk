@@ -6,6 +6,7 @@ import json
 import logging
 import textwrap
 from datetime import datetime
+from pathlib import Path
 
 import typer
 
@@ -191,8 +192,6 @@ def grades_cmd(path: str = "reports/03_answers_for_grading.csv"):
 @app.command("universe-current")
 def universe_current_cmd(out: str = "eval/universe/sp500_current.tickers"):
     """Refresh the list of today's S&P 500 companies that `make watch` follows."""
-    from pathlib import Path
-
     from signaldesk import universe
 
     typer.echo(f"{universe.write_current(Path(out))} companies -> {out}")
@@ -202,8 +201,6 @@ def universe_current_cmd(out: str = "eval/universe/sp500_current.tickers"):
 def universe_cmd(start: str = "2019-01-01", end: str = "2025-12-31",
                  out: str = "eval/universe/sp500_2019_2025.csv"):
     """Build the S&P 500 study universe (leavers included), each member matched to its CIK."""
-    from pathlib import Path
-
     from signaldesk import universe
 
     u = universe.build(start, end, Path(out))
@@ -219,8 +216,6 @@ def guidance_cmd(start: str = "2019-01-01", end: str = "2026-01-01",
                                                         " study can use (0.15 = the study's sample)"),
                  universe_csv: str = "eval/universe/sp500_2019_2025.csv"):
     """Label each earnings release raised / lowered / ... (resumes where a stopped run left off)."""
-    from pathlib import Path
-
     from signaldesk import guidance
 
     with db.connect() as conn:
@@ -261,11 +256,51 @@ def board_label_cmd(day: datetime = typer.Option("2026-10-29", formats=["%Y-%m-%
         typer.echo(f"labelled {clarity.label_board(conn, day.date())} releases")
 
 
+WATCHED = "eval/universe/sp500_current.tickers"
+
+
+@app.command("season-label")
+def season_label_cmd(since: datetime = typer.Option("2026-01-01", formats=["%Y-%m-%d"]),
+                     watched: str = WATCHED):
+    """Label every release today's S&P 500 companies filed since a day, for the terminal (hours; resumes)."""
+    from signaldesk import clarity, tape
+
+    with db.connect() as conn:
+        n = clarity.label_since(conn, since.date(), list(tape.companies(watched)))
+        typer.echo(f"labelled {n} releases")
+
+
+TAPE = "board/demo/tape.json"
+
+
+@app.command("tape")
+def tape_cmd(since: str = "2026-01-01", watched: str = WATCHED,
+             add: bool = typer.Option(False, help="keep what the file already holds")):
+    """Save every labelled release since a day as one file, for the public site."""
+    from signaldesk import tape
+
+    out = Path(TAPE)
+    old = json.loads(out.read_text()) if add else None
+    with db.connect() as conn:
+        new = tape.export(conn, since, tape.companies(watched), old)
+    out.write_text(json.dumps(new, ensure_ascii=False, separators=(",", ":")) + "\n")
+    typer.echo(f"{len(new['releases'])} releases, SEC last checked {new['updated']}")
+
+
+@app.command("tape-online")
+def tape_online_cmd(online: Path):
+    """GitHub job only: add the tape already online to ours, and tell the empty database what it holds."""
+    from signaldesk import tape
+
+    both = tape.merge(json.loads(online.read_text()), json.loads(Path(TAPE).read_text()))
+    Path(TAPE).write_text(json.dumps(both, ensure_ascii=False, separators=(",", ":")) + "\n")
+    with db.connect() as conn:
+        tape.seed(conn, both)
+
+
 @app.command("demo-answers")
 def demo_answers_cmd(out: str = "board/demo/answers.json"):
     """Save the hand-graded held-out answers for the public demo (no model calls: stored replies only)."""
-    from pathlib import Path
-
     from signaldesk.grading import graded_answers
 
     with db.connect() as conn:
@@ -288,7 +323,6 @@ def alert_test_label_cmd(pool: str = typer.Argument(help="2026 or older"),
 def guidance_eval_cmd(split: str = "dev", sheet: str = "eval/labels/guidance.csv"):
     """Agreement between the guidance extractor and the hand labels, with a 95% bootstrap CI."""
     from collections import Counter
-    from pathlib import Path
 
     from signaldesk import guidance
     from signaldesk.evaluation import bootstrap_ci
@@ -314,8 +348,6 @@ def guidance_eval_cmd(split: str = "dev", sheet: str = "eval/labels/guidance.csv
 def prices_cmd(universe_csv: str = "eval/universe/sp500_2019_2025.csv",
                limit: int = typer.Option(None, help="stop after this many companies")):
     """Fill the daily price cache from Tiingo's free tier (500 symbols a month; resumes)."""
-    from pathlib import Path
-
     from signaldesk import prices
 
     with db.connect() as conn:

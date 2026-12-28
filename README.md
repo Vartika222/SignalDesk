@@ -5,9 +5,9 @@ Cited, point-in-time signals from SEC filings, with honest evaluation.
 Now being built into **Signal Desk Live**: when an S&P 500 company files its earnings, catch the filing
 within a minute, then say whether it raised or lowered its forecast, with the exact quote.
 
-**[Try the demo](https://vartika222.github.io/SignalDesk/)**: 69 real earnings releases from 29 October 2026,
-the year's busiest earnings day, on a dashboard and in a replay. It also has the alerts page and all
-55 graded RAG answers, mistakes included. It runs on saved results, not live data.
+**[Open the terminal](https://vartika222.github.io/SignalDesk/?page=terminal)** ([about it](https://vartika222.github.io/SignalDesk/)):
+S&P 500 earnings releases since January 2026, who raised or cut their forecast, a watchlist, and who
+probably reports next. The site also has all 55 graded RAG answers, mistakes included.
 
 Research only. Not investment advice.
 
@@ -33,8 +33,8 @@ flowchart LR
     W --> DB[("Postgres<br/>queue, filings,<br/>labels")]
     DB <--> L["Labeller (Python)<br/>1. wording rules<br/>2. local AI model<br/>both agree: raised or lowered<br/>otherwise: not sure"]
     DB --> API["API (Go)"]
-    API --> B["Live board (React)"]
-    API --> D["Public replay demo<br/>(GitHub Pages)<br/>one saved day"]
+    API --> B["Terminal (React)"]
+    DB -->|"tape.json"| D["Public site<br/>(GitHub Pages)<br/>an hourly job adds<br/>new releases"]
     D ~~~ gap["#8195;#8195;#8195;#8195;#8195;#8195;#8195;#8195;#8195;#8195;"]
     style gap fill:none,stroke:none
     %% gap: GitHub draws its zoom buttons over the bottom right corner
@@ -94,7 +94,7 @@ The frozen pipeline: 512-token section-aware chunks, bge-small embeddings, hybri
 ```
 ingest/      Go: EDGAR client (≤8 req/s, retries, Retry-After), filing selection, raw store
 ingest/cmd/api  Go: board data, ask page, grading page; forwards questions to the worker
-board/       React: landing page and its 3D model, dashboard, live board, company pages, replay, and the public demo
+board/       React: landing page and its 3D model, and the terminal; one build for the app, one for the public site
 src/signaldesk/
   parse.py       HTML → text (tables kept as rows) → Item sections (TOC-aware)
   chunk.py       paragraph-aware and fixed-window chunkers; chunks are exact substrings
@@ -108,6 +108,7 @@ src/signaldesk/
   evaluation.py  quote-span gold, recall@k / MRR / nDCG, bootstrap CIs
   guidance.py    guidance direction (raised, lowered, ...) from releases, with a checked quote
   clarity.py     live labels: clear wording and the model must agree, else "not sure"
+  tape.py        every labelled release in one file, which is all the public site needs
   prices.py      daily adjusted prices from Tiingo, within the free tier's limits
   event_study.py abnormal returns from the first tradable open; month-resampled CIs
   pipeline.py    idempotent parse → chunk → embed batches
@@ -165,11 +166,15 @@ uv run jupytext --to ipynb --execute --output reports/05_guidance_event_study.ip
 ```bash
 make watch                  # follow the SEC's feed; store new S&P 500 earnings releases (safe to kill)
 make watch-labels           # beside it: label each one raised, lowered or not sure, with the quote
-make board-label            # once: label the replay day and recent releases for the company pages
-make api                    # http://127.0.0.1:8080/dashboard, /live, /replay, /alerts and /company/JBL (React; needs Node 24)
-make demo-data demo         # save the replay (with `make api` running) and build the public demo into board/dist
+make season-label           # once: label every S&P 500 release since January 2026 (a few hours; resumes)
+make api                    # http://127.0.0.1:8080/terminal (React; needs Node 24)
+make demo-data demo         # save the tape (with `make api` running) and build the public site into board/dist
 make watch-report           # seconds behind the SEC, and what the queue holds
 ```
+
+The public site has no server. `.github/workflows/pages.yml` runs every hour: it starts from the tape already
+online, asks the SEC what is new, labels that with the same rules and model, and publishes the longer tape.
+It needs a repository secret `SEC_USER_AGENT` (`Name email`); without it the site only changes on a push.
 
 The feed only goes back a day or two, so after downtime the watcher also asks the SEC for each company's own
 list. `TestWatcherSurvivesBeingKilled` force-kills it repeatedly against a fake SEC and checks that every

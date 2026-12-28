@@ -10,28 +10,28 @@ form { display: grid; gap: 16px; }
 .row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 16px; align-items: end; }
 @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
 .examples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.examples span { font-size: 14px; color: var(--color-lichen); margin-right: 4px; }
-.examples button { font: 400 14px/1.4 var(--font-mono); letter-spacing: inherit; color: var(--color-olive); background: none; border: 1px solid var(--color-khaki);
+.examples span { font-size: 14px; color: var(--dim); margin-right: 4px; }
+.examples button { font: 400 14px/1.4 var(--mono); letter-spacing: inherit; color: var(--dim); background: none; border: 1px solid var(--khaki);
   border-radius: var(--radius); padding: 10px 12px; cursor: pointer; text-align: left; }
-.examples button:hover { background: var(--color-bone); color: var(--color-ink); }
+.examples button:hover { background: var(--hover); color: var(--text); }
 #out { margin: 32px 0 80px; min-height: 16vh; }
 .answer { font-size: 20px; line-height: 1.41; margin: 16px 0 0; }
-.claim { animation: fade-up .6s cubic-bezier(.2,.7,.1,1) both; animation-delay: calc(var(--i, 0) * 120ms + 200ms); display: grid; grid-template-columns: 24px 1fr; gap: 12px; padding: 16px 0; border-top: 1px solid var(--color-ash); }
+.claim { animation: fade-up .6s cubic-bezier(.2,.7,.1,1) both; animation-delay: calc(var(--i, 0) * 120ms + 200ms); display: grid; grid-template-columns: 24px 1fr; gap: 12px; padding: 16px 0; border-top: 1px solid var(--line); }
 .claim:first-of-type { border-top: 0; padding-top: 0; }
 .tick { font-weight: 600; }
-.tick.ok { color: var(--color-ink); } .tick.no { color: var(--color-error); }
-.passage { border-top: 1px solid var(--color-ash); padding: 14px 0; }
+.tick.ok { color: var(--text); } .tick.no { color: var(--error); }
+.passage { border-top: 1px solid var(--line); padding: 14px 0; }
 .passage:first-of-type { border-top: 0; padding-top: 0; }
 .passage summary { font-size: 14px; }
-.ptext { white-space: pre-wrap; font-size: 14px; line-height: 1.6; color: var(--color-olive);
-  max-height: 360px; overflow: auto; margin-top: 12px; padding: 16px; background: var(--color-vellum); border: 1px solid var(--color-ash); border-radius: var(--radius-cards); }
+.ptext { white-space: pre-wrap; font-size: 14px; line-height: 1.6; color: var(--dim);
+  max-height: 360px; overflow: auto; margin-top: 12px; padding: 16px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-cards); }
 </style>
 </head>
 <body>
 <header class="site-top"><div class="wrap topbar">
   <a class="wordmark" href="/">Signal Desk</a>
   <nav class="site-nav" aria-label="Pages">
-    <a href="/dashboard">Dashboard</a><a href="/live">Live</a><a href="/replay">Replay</a><a href="/alerts">Alerts</a><a href="/ask" aria-current="page">Ask</a>
+    <a href="/terminal">Terminal</a><a href="/ask" aria-current="page">Ask</a>
   </nav>
 </div></header>
 <div class="wrap narrow">

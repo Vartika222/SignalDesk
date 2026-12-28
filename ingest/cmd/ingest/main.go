@@ -34,6 +34,7 @@ type config struct {
 	ua       string
 	dryRun   bool
 	watch    bool
+	once     bool
 	maxPages int
 }
 
@@ -61,6 +62,7 @@ func parseFlags() (config, error) {
 	flag.StringVar(&cfg.dbURL, "db", os.Getenv("DATABASE_URL"), "Postgres URL")
 	flag.BoolVar(&cfg.dryRun, "dry-run", false, "list selected filings without downloading documents")
 	flag.BoolVar(&cfg.watch, "watch", false, "keep running: store new earnings releases as the SEC publishes them")
+	flag.BoolVar(&cfg.once, "once", false, "with -watch: catch up with the SEC, store what is new and stop")
 	flag.IntVar(&cfg.maxPages, "max-older-pages", 20, "cap on older submissions pages per company")
 	flag.Parse()
 
@@ -130,7 +132,11 @@ func run(ctx context.Context, cfg config) error {
 			}
 			follow[cik] = t
 		}
-		newWatcher(client, st, cfg.dataDir, follow).run(ctx)
+		w := newWatcher(client, st, cfg.dataDir, follow)
+		if cfg.once {
+			return w.catchUp(ctx)
+		}
+		w.run(ctx)
 		return nil
 	}
 	sel := edgar.Selection{PerForm: cfg.forms, Since: cfg.since, Require8KItem: "2.02"}

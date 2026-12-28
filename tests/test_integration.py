@@ -444,6 +444,38 @@ def test_board_label_reads_the_replay_day_once(conn, monkeypatch):
     assert n == 1
 
 
+def test_tape_adds_new_releases_to_what_is_online(conn, monkeypatch, tmp_path):
+    from datetime import date
+
+    from signaldesk import clarity, tape
+
+    monkeypatch.setattr(clarity, "settings", pipeline.settings)
+    b = fake({"label": "lowered", "quote": "lowered from its prior outlook of $2.2 billion"}, model="fake-t")
+    assert clarity.label_since(conn, date(2024, 10, 25), ["0000000001"], backend=b) == 0, "too old"
+    assert clarity.label_since(conn, date(2024, 1, 1), ["0000000009"], backend=b) == 0, "not watched"
+    assert clarity.label_since(conn, date(2024, 1, 1), ["0000000001"], backend=b) == 1
+    watched = tmp_path / "w.tickers"
+    watched.write_text("# S&P 500\nACME 0000000001  # Acme\nACME.B 0000000001  # Acme B\n")
+    who = tape.companies(watched)
+    assert who == {"0000000001": ("ACME", "Acme")}
+    online = {"updated": "2024-10-24T12:00:00+00:00", "releases": [
+        {"id": "online-1", "company": "Old Co", "accepted_at": "2024-10-01T12:00:00+00:00", "label": "raised"}]}
+
+    later = {"updated": "2024-10-23T12:00:00+00:00", "releases": [online["releases"][0] | {"label": "lowered"}]}
+    both = tape.merge(online, later)
+    assert both["updated"] == online["updated"] and [r["label"] for r in both["releases"]] == ["lowered"]
+
+    with conn.transaction(force_rollback=True):
+        conn.execute("DELETE FROM watch_state")
+        tape.seed(conn, online)
+        out = tape.export(conn, "2024-01-01", who, online)
+        assert [r["id"] for r in out["releases"]][1:] == ["online-1"], "newest first, the published one kept"
+        assert out["releases"][0]["ticker"] == "ACME" and out["releases"][0]["status"] == "done"
+        assert out["updated"].startswith("2024-10-24")
+        # "done" is what stops the watcher from fetching it again; "ignored" would be queued by a sweep
+        assert conn.execute("SELECT status FROM filings").fetchall() == [("done",)]
+
+
 def test_graded_answers_come_from_the_stored_call(conn, tmp_path):
     from signaldesk.grading import graded_answers
 

@@ -2,7 +2,7 @@ SHELL := /bin/bash
 -include .env
 export
 
-.PHONY: up down migrate ingest-dev ingest-dry index watch watch-labels watch-report board board-label demo-data demo test test-fast test-go test-board lint notebooks worker api grades
+.PHONY: up down migrate ingest-dev ingest-dry index watch watch-labels watch-report board board-label season-label demo-data demo test test-fast test-go test-board lint notebooks worker api grades
 
 up:              ## start Postgres + pgvector and apply migrations
 	docker compose up -d --wait
@@ -44,7 +44,7 @@ watch-report:    ## how far behind the SEC the feed runs, and what the queue hol
 	docker compose exec -T db psql -U signaldesk -c "$$(cat db/watch_report.sql)"
 
 BOARD := ingest/cmd/api/web/board/index.html
-board: $(BOARD)  ## build the live board (React, needs Node); the Go server embeds it
+board: $(BOARD)  ## build the landing page and terminal (React, needs Node); the Go server embeds it
 board/node_modules: board/package-lock.json
 	cd board && npm ci && touch node_modules
 $(BOARD): board/node_modules board/index.html board/vite.config.js $(wildcard board/src/*) ingest/cmd/api/web/style.css
@@ -53,11 +53,15 @@ $(BOARD): board/node_modules board/index.html board/vite.config.js $(wildcard bo
 board-label:     ## label the replay day and the releases company pages show (needs Ollama; safe to stop)
 	uv run signaldesk board-label
 
-demo-data:       ## save the replay day's results for the public demo (needs `make api` running)
+season-label:    ## label every S&P 500 release since January 2026 for the terminal (hours; safe to stop)
+	uv run signaldesk season-label
+
+demo-data:       ## save the tape, the busiest day and the graded answers for the public site (needs `make api` running)
 	cd board && node save-demo.js
+	uv run signaldesk tape
 	uv run signaldesk demo-answers
 
-demo: board/node_modules ## build the public replay into board/dist: plain files, no server or database
+demo: board/node_modules ## build the public site into board/dist: plain files, no server or database
 	cd board && npm run build:demo
 
 bin/api: ingest/go.mod $(BOARD) $(wildcard ingest/cmd/api/*.go ingest/cmd/api/web/*)

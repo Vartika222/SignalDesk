@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { Legend, PixelChart } from "./day.jsx";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Day } from "./day.jsx";
 import { Blocks, Checker, Pixel, SHAPES } from "./pixels.jsx";
-import { EXAMPLES, REPLAY_DAY } from "./releases.js";
-import { DEMO, Footer, TopBar, clock, companyLink, pageLink, useJSON } from "./ui.jsx";
+import { EXAMPLES, LABELS, counts, quote } from "./releases.js";
+import { DEMO, Footer, TopBar, clock, companyLink, dayOf, pageLink, useTape } from "./ui.jsx";
 
 const ORDER = ["filing", "raised", "lowered", "not_sure"];
 const NAMES = { filing: "Filing", raised: "Raised", lowered: "Lowered", not_sure: "Not sure" };
@@ -12,7 +12,7 @@ function Caption({ shape }) {
   const e = EXAMPLES[shape];
   if (shape === "filing") return <p>A company files its earnings with the SEC. The forecast can be one line in twenty pages.</p>;
   if (shape === "not_sure") return <p>On 29 October 2026, 49 of 69 releases had no clear raise or cut. It says so instead of guessing.</p>;
-  return <p><a href={companyLink(e.ticker)}>{e.company}</a>: “{e.quote}”</p>;
+  return <p><a href={e.url} target="_blank" rel="noreferrer">{e.company}</a>: “{e.quote}”</p>;
 }
 
 function Model() {
@@ -52,20 +52,36 @@ function Model() {
   );
 }
 
-function Day() {
-  const { data } = useJSON(`/api/board?day=${REPLAY_DAY}`);
+/** The latest raises and cuts, running past like a ticker. */
+function Ticker({ calls }) {
+  const row = calls.slice(0, 24).map((r) => <a key={r.id} href={companyLink(r.ticker)} tabIndex={-1} className={`call ${r.label}`}><Pixel name={r.label} size={10} /><b>{r.ticker}</b> {LABELS[r.label].text} {dayOf(r.accepted_at).split(", ")[1].replace(/ \d+$/, "")}</a>);
+  return <div className="ticker" aria-hidden="true"><div>{row}</div><div>{row}</div></div>;
+}
+
+function Latest({ releases, calls, updated }) {
+  const n = counts(releases);
   return (
-    <section className="section wrap" aria-labelledby="day">
+    <section className="section wrap" aria-labelledby="latest">
       <div className="head">
-        <h2 id="day" className="h-lg">69 reports in one day</h2>
-        <p className="lede">Each square is a company reporting earnings on 29 October 2026. Twenty clearly raised or cut their forecast. Finding them by hand means opening all 69.</p>
+        <h2 id="latest" className="h-lg">Every report, all&nbsp;year</h2>
+        <p className="lede">{n.all.toLocaleString("en")} S&amp;P 500 earnings releases since January 2026. {n.raised} clearly raised a forecast and {n.lowered} cut one.{updated && ` The SEC was last checked on ${dayOf(updated).split(", ")[1]} at ${clock(updated)} ET.`}</p>
       </div>
-      <div className="card chart">
-        <Legend />
-        {data ? <PixelChart releases={data.releases} by="hour" /> : <div className="chart-gap" />}
-        <p className="meta">Hour filed, US Eastern time</p>
+      <ul className="latest">{calls.slice(0, 7).map((r) => (
+        <li key={r.id}><a href={companyLink(r.ticker)}><time>{dayOf(r.accepted_at).split(", ")[1]}</time><b>{r.ticker}</b><span className={`call ${r.label}`}><Pixel name={r.label} size={11} />{LABELS[r.label].text}</span><span className="qt">{quote(r)}</span></a></li>
+      ))}</ul>
+      <p className="center"><a className="btn fill" href={pageLink("terminal")}>Track them in the terminal</a></p>
+    </section>
+  );
+}
+
+function BusiestDay() {
+  return (
+    <section className="section wrap" id="day" aria-labelledby="day-title">
+      <div className="head">
+        <h2 id="day-title" className="h-lg">69 reports in one day</h2>
+        <p className="lede">29 October 2026 was the year’s busiest. Each square is one company, landing in the order the SEC received it. Twenty clearly raised or cut their forecast.</p>
       </div>
-      <p className="center"><a className="btn" href={pageLink("replay")}>Replay the day</a></p>
+      <Day />
     </section>
   );
 }
@@ -143,18 +159,23 @@ function Scores() {
 }
 
 export function Landing() {
+  const { data } = useTape();
+  const releases = data?.releases ?? [];
+  const calls = useMemo(() => releases.filter((r) => r.ticker && (r.label === "raised" || r.label === "lowered")), [releases]);
   useEffect(() => { document.title = "Signal Desk · Who just changed their forecast?"; }, []);
   return (
     <div className="landing">
       <TopBar current="/" />
+      <Ticker calls={calls} />
       <main>
         <section className="hero wrap">
           <h1 className="h-display">Raised, lowered, or&nbsp;not&nbsp;sure</h1>
-          <p className="lede">Signal Desk reads S&amp;P 500 earnings releases, tells you which companies changed their forecast, and shows the exact sentence.</p>
-          <div className="cluster"><a className="btn fill" href={pageLink("dashboard")}>Open the dashboard</a><a className="btn" href="#how">How it works</a></div>
+          <p className="lede">Signal Desk reads every S&amp;P 500 earnings release, tells you who raised or cut their forecast, and shows the exact sentence.</p>
+          <div className="cluster"><a className="btn fill" href={pageLink("terminal")}>Open the terminal</a><a className="btn" href="#how">How it works</a></div>
           <Model />
         </section>
-        <Day />
+        {releases.length > 0 && <Latest releases={releases} calls={calls} updated={data.updated} />}
+        <BusiestDay />
         <Proof />
         <Ask />
         <Scores />

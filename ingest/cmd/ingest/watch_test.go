@@ -190,3 +190,45 @@ func TestWatcherSurvivesBeingKilled(t *testing.T) {
 		t.Error("no filing fell off the feed, so the sweep was not tested")
 	}
 }
+
+// The hourly job of the public site: one look stores everything new and stops, and says so when it could not.
+func TestCatchUpStoresEverythingOnce(t *testing.T) {
+	db, dbURL := testdb.New(t)
+	ctx := context.Background()
+	defer db.Close(ctx)
+	sec := &fakeSEC{rng: rand.New(rand.NewSource(1)), seen: map[string]int{}}
+	srv := httptest.NewServer(sec)
+	defer srv.Close()
+	c, err := edgar.NewClient("test test@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.HTTP.Transport = toHost{strings.TrimPrefix(srv.URL, "http://")}
+	st, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	follow := map[string]string{}
+	for i := range crashCompanies {
+		follow[fakeCIK(i)] = fmt.Sprintf("T%d", i)
+	}
+	for n := range 6 {
+		sec.publish(n, crashCompanies)
+	}
+	w := newWatcher(c, st, t.TempDir(), follow)
+	w.retry = 50 * time.Millisecond
+	if err := w.catchUp(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var docs int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM documents`).Scan(&docs); err != nil || docs != 6 {
+		t.Fatalf("stored %d of 6 (%v)", docs, err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE filings SET status = 'failed' WHERE accession_no = (SELECT min(accession_no) FROM filings)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.catchUp(ctx); err == nil {
+		t.Fatal("a filing it gave up on went unreported")
+	}
+}

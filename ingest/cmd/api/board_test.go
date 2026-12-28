@@ -79,19 +79,16 @@ func TestBoard(t *testing.T) {
 	if now[1].Label == nil || now[1].SecondsLag == nil || *now[1].SecondsLag != 30 {
 		t.Fatalf("live row: %+v", now[1])
 	}
-	if c := get("/api/company/BBB", 200); len(c) != 2 || c[0].Accession != "b-2" {
-		t.Fatalf("company: %+v", c)
-	}
-	get("/api/company/ZZZ", 404)
-
 	s.watched = filepath.Join(t.TempDir(), "watched.tickers")
-	if err := os.WriteFile(s.watched, []byte("# S&P 500\nAAA.OLD 01  # Aaa\nAAA.B 01  # Aaa\nNEW 99  # Just Joined\n"), 0o644); err != nil {
+	if err := os.WriteFile(s.watched, []byte("# S&P 500\nAAA 01  # Aaa\nAAA.B 01  # Aaa\nBBB 02  # Bbb\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	w := httptest.NewRecorder()
-	s.routes().ServeHTTP(w, httptest.NewRequest("GET", "/api/followable", nil))
-	if got := strings.TrimSpace(w.Body.String()); got != `{"companies":[{"ticker":"AAA","name":"Aaa"},{"ticker":"NEW","name":"Just Joined"}]}` {
-		t.Fatalf("followable: %s", got)
+	if tape := get("/api/tape", 200); len(tape) != 1 || tape[0].Accession != "a-1" {
+		t.Fatalf("the tape holds releases with a current label only: %+v", tape)
+	}
+	os.WriteFile(s.watched, []byte("BBB 02  # Bbb\n"), 0o644)
+	if tape := get("/api/tape", 200); len(tape) != 0 {
+		t.Fatalf("a company nobody watches is on the tape: %+v", tape)
 	}
 	get("/api/board?day=yesterday", 400)
 }

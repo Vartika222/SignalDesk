@@ -1,8 +1,8 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// The Go server embeds the build and serves it at /board/; /live, /replay and /company/X all load it.
-// `--mode demo` builds the public replay instead: a plain folder of files that works at any address.
+// The Go server embeds the build and serves it at /board/; /, /terminal and /company/X all load it.
+// `--mode demo` builds the public site instead: a plain folder of files that works at any address.
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
   base: mode === "demo" ? "./" : "/board/",

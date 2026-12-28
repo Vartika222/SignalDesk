@@ -91,13 +91,12 @@ func (s *server) board(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
-// followable lists the companies the watcher watches, from the same file it reads: following any other
-// company would silently never alert.
-func (s *server) followable(w http.ResponseWriter, r *http.Request) {
-	type company struct {
-		Ticker string `json:"ticker"`
-		Name   string `json:"name"`
-	}
+// tapeSince is where the terminal's history starts: every S&P 500 company has about four reports since then.
+const tapeSince = "2026-01-01"
+
+// tape returns every labelled release since tapeSince from the companies the watcher follows, newest first.
+// The public site reads the same thing from a file: src/signaldesk/tape.py.
+func (s *server) tape(w http.ResponseWriter, r *http.Request) {
 	if s.db == nil {
 		writeJSON(w, 503, map[string]string{"error": "no database: set DATABASE_URL"})
 		return
@@ -107,46 +106,17 @@ func (s *server) followable(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	tickers := map[string]string{} // CIK -> the ticker the board shows, which wins over the file's
-	rows, err := s.db.Query(r.Context(), `SELECT cik, ticker FROM companies WHERE ticker IS NOT NULL`)
-	if err == nil {
-		var cik, ticker string
-		_, err = pgx.ForEachRow(rows, []any{&cik, &ticker}, func() error { tickers[cik] = ticker; return nil })
-	}
-	if err != nil {
-		writeJSON(w, 500, map[string]string{"error": err.Error()})
-		return
-	}
-	list, listed := []company{}, map[string]bool{}
+	ciks := []string{}
 	for _, line := range strings.Split(string(file), "\n") { // "AAPL 0000320193  # Apple Inc."
-		entry, name, _ := strings.Cut(line, "#")
-		f := strings.Fields(entry)
-		if len(f) < 2 || listed[f[1]] { // two share classes are one company
-			continue
+		entry, _, _ := strings.Cut(line, "#")
+		if f := strings.Fields(entry); len(f) >= 2 {
+			ciks = append(ciks, f[1])
 		}
-		listed[f[1]] = true
-		if t, ok := tickers[f[1]]; ok {
-			f[0] = t
-		}
-		list = append(list, company{f[0], strings.TrimSpace(name)})
 	}
-	writeJSON(w, 200, map[string]any{"companies": list})
-}
-
-// company returns a company's name and its last 8 releases (as many as `signaldesk board-label` labels).
-func (s *server) company(w http.ResponseWriter, r *http.Request) {
-	if s.db == nil {
-		writeJSON(w, 503, map[string]string{"error": "no database: set DATABASE_URL"})
-		return
-	}
-	list, err := s.releases(r.Context(), stored+`AND c.ticker = $1 ORDER BY d.published_at DESC LIMIT 8`,
-		r.PathValue("ticker"))
+	list, err := s.releases(r.Context(), stored+`AND s.value IS NOT NULL AND d.published_at >= $1 AND c.cik = ANY($2)
+		ORDER BY d.published_at DESC, d.accession_no`, tapeSince, ciks)
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
-		return
-	}
-	if len(list) == 0 {
-		writeJSON(w, 404, map[string]string{"error": "no releases stored for this company"})
 		return
 	}
 	writeJSON(w, 200, map[string]any{"releases": list})

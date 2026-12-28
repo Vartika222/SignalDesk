@@ -78,6 +78,35 @@ func (w *watcher) run(ctx context.Context) {
 	wg.Wait()
 }
 
+// catchUp looks once and stores everything new. It fails if any filing could not be stored: the caller
+// (the public site's hourly job) then keeps its old mark, so the next run looks for that filing again.
+func (w *watcher) catchUp(ctx context.Context) error {
+	if err := w.poll(ctx); err != nil {
+		return err
+	}
+	for range 5 {
+		for {
+			again, err := w.work(ctx)
+			if err != nil {
+				return err
+			}
+			if !again {
+				break
+			}
+		}
+		left, err := w.st.Unfinished(ctx)
+		if err != nil || left == 0 {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(w.retry):
+		}
+	}
+	return errors.New("some filings could not be stored")
+}
+
 // poll saves what is new in the feed, reading back until it overlaps the last successful poll.
 func (w *watcher) poll(ctx context.Context) error {
 	now := time.Now().Round(0) // wall clock: the monotonic one stops while a laptop sleeps
