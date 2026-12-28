@@ -66,7 +66,7 @@ bin/api: ingest/go.mod $(BOARD) $(wildcard ingest/cmd/api/*.go ingest/cmd/api/we
 worker:          ## answer worker (search models + local LLM), localhost:8001
 	uv run signaldesk worker
 
-api: bin/api     ## http://127.0.0.1:8080: board on /live, /replay, ask on /ask, grading on /grade (run `make worker` too)
+api: bin/api     ## http://127.0.0.1:8080 is the site; http://127.0.0.1:8079 is your private /grade and /label (run `make worker` too)
 	./bin/api
 
 grades:          ## faithfulness / correctness from the grading sheet, with 95% CIs

@@ -4,8 +4,10 @@ import "../../ingest/cmd/api/web/style.css";
 import "./board.css";
 import { Alerts, FollowButton, Notifier } from "./alerts.jsx";
 import { Answers } from "./answers.jsx";
+import { Dashboard } from "./dashboard.jsx";
+import { Landing } from "./landing.jsx";
 import { REPLAY_DAY, age, arrived, counts } from "./releases.js";
-import { DEMO, Loading, Page, Problem, Release, clock, dayOf, useJSON } from "./ui.jsx";
+import { DEMO, Loading, Page, Problem, Release, clock, dayOf, pageLink, useJSON } from "./ui.jsx";
 
 const NotSure = () => <p className="muted explain">“Not sure” means the release has no clear raise or cut, or points both ways. How often these labels are right is still being tested.</p>;
 
@@ -29,7 +31,6 @@ function Board({ releases, when, empty }) {
   );
 }
 
-
 function Watcher({ seconds }) {
   if (seconds == null) return <p className="status">The watcher has never run.</p>;
   return seconds < 120
@@ -40,7 +41,7 @@ function Watcher({ seconds }) {
 function Live() {
   const { data, error } = useJSON("/api/board", 10_000);
   return (
-    <Page current="/live" overline="Live board" title="Who just changed their forecast?"
+    <Page current="/live" title="Who just changed their forecast?"
       lede="When an S&P 500 company files its earnings, it shows up here: forecast raised, lowered, or not sure, with the exact sentence.">
       <Problem error={error} />
       {!data && !error && <Loading />}
@@ -65,13 +66,13 @@ function Replay() {
   }, [playing, done, n]);
   const shown = arrived(all, n);
   return (
-    <Page current={DEMO ? "./" : "/replay"} overline={`Replay · ${dayOf(`${REPLAY_DAY}T12:00:00Z`)}`} title="Who just changed their forecast?"
+    <Page current={pageLink("replay")} overline={`Replay · ${dayOf(`${REPLAY_DAY}T12:00:00Z`)}`} title="Who just changed their forecast?"
       lede={`On 2026’s busiest earnings day, ${all.length || "dozens of"} big US companies reported results. Signal Desk reads each report and shows who raised or lowered their forecast, with the sentence that says so.`}>
       <Problem error={error} />
       {!data && !error && <Loading />}
       {data && <>
         <div className="player">
-          <button className="btn fill noarrow" onClick={() => { if (done) setN(0); setPlaying(done || !playing); }}>
+          <button className="btn fill" onClick={() => { if (done) setN(0); setPlaying(done || !playing); }}>
             {done ? "Play again" : playing ? "Pause" : "Play"}
           </button>
           <input type="range" min="0" max={all.length} value={n} aria-label="Filings shown"
@@ -102,8 +103,8 @@ function Company({ ticker }) {
 // The app has real addresses (/company/JBL); the demo is one file, so it uses ?company=JBL and ?page=alerts.
 const query = new URLSearchParams(location.search);
 const [page, arg] = DEMO
-  ? query.has("company") ? ["company", query.get("company")] : [query.get("page") ?? "replay"]
+  ? query.has("company") ? ["company", query.get("company")] : [query.get("page") ?? ""]
   : location.pathname.split("/").slice(1).map(decodeURIComponent);
-const pages = { company: <Company ticker={arg} />, replay: <Replay />, alerts: <Alerts />, answers: <Answers /> };
+const pages = { "": <Landing />, dashboard: <Dashboard />, live: <Live />, company: <Company ticker={arg} />, replay: <Replay />, alerts: <Alerts />, answers: <Answers /> };
 
-createRoot(document.getElementById("root")).render(<>{!DEMO && <Notifier />}{pages[page] ?? (DEMO ? <Replay /> : <Live />)}</>);
+createRoot(document.getElementById("root")).render(<>{!DEMO && <Notifier />}{pages[page] ?? <Landing />}</>);

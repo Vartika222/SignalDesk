@@ -3,9 +3,15 @@
 export const REPLAY_DAY = "2026-10-29"; // the day `signaldesk board-label` labels by default
 
 export const LABELS = {
-  raised: { text: "▲ Raised", badge: "ok" },
-  lowered: { text: "▼ Lowered", badge: "bad" },
+  raised: { text: "Raised", badge: "ok" },
+  lowered: { text: "Lowered", badge: "down" },
   not_sure: { text: "Not sure", badge: "" },
+};
+
+/** Real quotes the landing page shows; the tests check them against the saved day. */
+export const EXAMPLES = {
+  raised: { ticker: "EME", company: "EMCOR", quote: "Increases 2026 Non-GAAP Diluted EPS Guidance Range to $34.50 - $35.50 from $32.00 - $33.25" },
+  lowered: { ticker: "XRX", company: "Xerox", quote: "As a result, we are lowering our full-year adjusted operating income and free cash flow guidance." },
 };
 
 /** What a row says besides its label. The usual reason for "not sure" is explained once, above the list. */
@@ -24,6 +30,25 @@ export function counts(releases) {
   const n = { all: releases.length, raised: 0, lowered: 0, not_sure: 0 };
   for (const r of releases) if (r.label in n) n[r.label]++;
   return n;
+}
+
+const usDay = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(t));
+const usHour = (t) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit" }).format(new Date(t)));
+const DAYS = 14, DAY_MS = 86_400_000;
+
+/** The releases of the last 14 US days, today included. */
+export const recent = (releases, now) => releases.filter((r) => usDay(r.accepted_at) > usDay(now - DAYS * DAY_MS));
+
+/** The dashboard chart: one column per hour or per day, empty ones in between kept, raises at the bottom. */
+export function columns(releases, by) {
+  if (!releases.length) return [];
+  const keyOf = (r) => (by === "hour" ? usHour(r.accepted_at) : Date.parse(usDay(r.accepted_at)) / DAY_MS);
+  const keys = releases.map(keyOf), rank = ["raised", "lowered", "not_sure"], out = [];
+  for (let key = Math.min(...keys); key <= Math.max(...keys); key++) {
+    const items = releases.filter((r, i) => keys[i] === key).sort((a, b) => (rank.indexOf(a.label) + 4) % 4 - (rank.indexOf(b.label) + 4) % 4);
+    out.push({ key, items, text: by === "hour" ? `${key}:00` : new Date(key * DAY_MS).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) });
+  }
+  return out;
 }
 
 /** Replay: the first `n` filings of the day as they arrived, newest on top. `releases` is newest first. */

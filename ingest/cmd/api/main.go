@@ -1,5 +1,6 @@
-// Command api serves the live board, the ask page and the grading page, and forwards questions to the
+// Command api serves the public site (landing, dashboard, live board, ask) and forwards questions to the
 // Python answer worker (`uv run signaldesk worker`), which holds the search models and the LLM.
+// The owner's grading and labelling pages write files, so they get their own address on this machine only.
 package main
 
 import (
@@ -9,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"io/fs"
 	"log"
@@ -175,17 +177,17 @@ func (s *server) labelDoc(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, path)
 }
 
+func page(name string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, webFS, "web/"+name) }
+}
+
+// routes is the public site.
 func (s *server) routes() http.Handler {
 	web, _ := fs.Sub(webFS, "web")
-	page := func(name string) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, web, name) }
-	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", page("index.html"))
 	mux.HandleFunc("GET /ask", page("ask.html"))
 	mux.HandleFunc("GET /style.css", page("style.css"))
-	mux.HandleFunc("GET /grade", page("grade.html"))
-	for _, path := range []string{"GET /live", "GET /replay", "GET /alerts", "GET /company/{ticker}"} {
+	for _, path := range []string{"GET /{$}", "GET /dashboard", "GET /live", "GET /replay", "GET /alerts", "GET /company/{ticker}"} {
 		mux.HandleFunc(path, page("board/index.html")) // the React app, built from board/ by `make api`
 	}
 	mux.Handle("GET /board/assets/", http.FileServerFS(web))
@@ -195,6 +197,15 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]bool{"ok": true}) })
 	mux.HandleFunc("POST /api/ask", s.ask)
 	mux.HandleFunc("GET /api/companies", s.companies)
+	return mux
+}
+
+// toolRoutes is the owner's side: hand-grading answers and hand-labelling releases.
+func (s *server) toolRoutes() http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("GET /{$}", http.RedirectHandler("/grade", http.StatusFound))
+	mux.HandleFunc("GET /style.css", page("style.css"))
+	mux.HandleFunc("GET /grade", page("grade.html"))
 	mux.HandleFunc("GET /api/grading", s.gradingRows)
 	mux.HandleFunc("POST /api/grading/{id}", s.grade)
 	mux.HandleFunc("GET /label", page("label.html"))
@@ -205,7 +216,8 @@ func (s *server) routes() http.Handler {
 }
 
 func main() {
-	addr := flag.String("addr", "127.0.0.1:8080", "listen address (localhost by default: the grading page writes files)")
+	addr := flag.String("addr", "127.0.0.1:8080", "listen address of the public site")
+	toolsPort := flag.Int("tools-port", 8079, "port for the private grading and labelling pages, always on 127.0.0.1")
 	worker := flag.String("worker", "http://127.0.0.1:8001", "answer worker URL")
 	gradingPath := flag.String("grading", "reports/04_answers_for_grading.csv", "grading sheet to read and write")
 	labelsPath := flag.String("labels", "eval/labels/guidance.csv", "guidance label sheet to read and write")
@@ -230,6 +242,8 @@ func main() {
 			log.Fatalf("db: %v", err)
 		}
 	}
-	log.Printf("Signal Desk on http://%s  (ask: http://%s/ask, grading: http://%s/grade, labels: http://%s/label)", *addr, *addr, *addr, *addr)
+	tools := fmt.Sprintf("127.0.0.1:%d", *toolsPort)
+	log.Printf("Signal Desk on http://%s  (private: http://%s/grade and /label)", *addr, tools)
+	go func() { log.Fatal(http.ListenAndServe(tools, s.toolRoutes())) }()
 	log.Fatal(http.ListenAndServe(*addr, s.routes()))
 }

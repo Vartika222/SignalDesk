@@ -5,8 +5,8 @@ Cited, point-in-time signals from SEC filings, with honest evaluation.
 Now being built into **Signal Desk Live**: when an S&P 500 company files its earnings, catch the filing
 within a minute, then say whether it raised or lowered its forecast, with the exact quote.
 
-**[Try the replay demo](https://vartika222.github.io/SignalDesk/)**: 69 real earnings releases from 29 October 2026,
-the year's busiest earnings day, arriving one a second. It also has the alerts page and all
+**[Try the demo](https://vartika222.github.io/SignalDesk/)**: 69 real earnings releases from 29 October 2026,
+the year's busiest earnings day, on a dashboard and in a replay. It also has the alerts page and all
 55 graded RAG answers, mistakes included. It runs on saved results, not live data.
 
 Research only. Not investment advice.
@@ -94,7 +94,7 @@ The frozen pipeline: 512-token section-aware chunks, bge-small embeddings, hybri
 ```
 ingest/      Go: EDGAR client (≤8 req/s, retries, Retry-After), filing selection, raw store
 ingest/cmd/api  Go: board data, ask page, grading page; forwards questions to the worker
-board/       React: live board, company pages, replay, and the public demo
+board/       React: landing page and its 3D model, dashboard, live board, company pages, replay, and the public demo
 src/signaldesk/
   parse.py       HTML → text (tables kept as rows) → Item sections (TOC-aware)
   chunk.py       paragraph-aware and fixed-window chunkers; chunks are exact substrings
@@ -141,7 +141,7 @@ make notebooks              # executes notebooks into reports/
 ```bash
 ollama serve                # if it isn't already running (once: ollama pull qwen2.5:7b, and gemma4:12b for Ask)
 make worker                 # terminal 1: answer worker on 127.0.0.1:8001 (loads models once)
-make api                    # terminal 2: http://127.0.0.1:8080 (landing), /ask and /grade
+make api                    # terminal 2: http://127.0.0.1:8080 (site), http://127.0.0.1:8079/grade (private)
 make grades                 # faithfulness / correctness with 95% CIs from the graded sheet
 ```
 
@@ -153,7 +153,7 @@ and `correct` columns). Both servers listen on localhost only.
 ```bash
 make universe               # S&P 500 members 2019-2025, leavers included, with CIKs
 make ingest-universe        # every earnings release since 2019 (~19k, a few hours)
-make api                    # http://127.0.0.1:8080/label: hand-label 100 releases
+make api                    # http://127.0.0.1:8079/label (private): hand-label 100 releases
 uv run signaldesk guidance-eval --split dev  # agreement with the hand labels
 make prices                 # daily prices from Tiingo (TIINGO_API_KEY in .env; free tier: 500 companies a month)
 uv run signaldesk guidance --share 0.15  # label the study sample with the local model (~10 hours; resumes)
@@ -166,7 +166,7 @@ uv run jupytext --to ipynb --execute --output reports/05_guidance_event_study.ip
 make watch                  # follow the SEC's feed; store new S&P 500 earnings releases (safe to kill)
 make watch-labels           # beside it: label each one raised, lowered or not sure, with the quote
 make board-label            # once: label the replay day and recent releases for the company pages
-make api                    # http://127.0.0.1:8080/live, /replay, /alerts and /company/JBL (React; needs Node 24)
+make api                    # http://127.0.0.1:8080/dashboard, /live, /replay, /alerts and /company/JBL (React; needs Node 24)
 make demo-data demo         # save the replay (with `make api` running) and build the public demo into board/dist
 make watch-report           # seconds behind the SEC, and what the queue holds
 ```

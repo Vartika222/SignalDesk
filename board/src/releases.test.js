@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { age, alertsFor, arrived, counts, findTicker, fresh, note, quote } from "./releases.js";
+import { readFileSync } from "node:fs";
+import { EXAMPLES, age, alertsFor, arrived, columns, counts, findTicker, fresh, note, quote, recent } from "./releases.js";
 
 const day = [{ id: "c", label: "raised" }, { id: "b", label: null }, { id: "a", label: "not_sure" }]; // newest first
 
@@ -62,4 +63,28 @@ test("companies are found by ticker or by a name only one of them has", () => {
   assert.equal(findTicker(list, "MO · ALTRIA GROUP"), "MO");
   assert.equal(findTicker(list, "group"), undefined);
   assert.equal(findTicker(list, " "), undefined);
+});
+
+test("the landing page's examples are in the saved day, with that label", () => {
+  const { day: saved } = JSON.parse(readFileSync(new URL("../demo/data.json", import.meta.url)));
+  for (const [label, e] of Object.entries(EXAMPLES)) {
+    const r = saved.find((x) => x.ticker === e.ticker);
+    assert.equal(r.label, label);
+    assert.equal(quote(r), e.quote);
+  }
+  assert.deepEqual(counts(saved), { all: 69, raised: 19, lowered: 1, not_sure: 49 }); // the page says 69, 20 and 49
+});
+
+test("chart columns use US time, keep empty ones, and put raises first", () => {
+  const at = (id, accepted_at, label) => ({ id, accepted_at, label });
+  const list = [at("late", "2026-10-29T22:10:00Z", "raised"), at("ns", "2026-10-29T20:05:00Z", "not_sure"), at("up", "2026-10-29T20:55:00Z", "raised"), at("new", "2026-10-29T20:01:00Z", null)];
+  assert.deepEqual(columns(list, "hour").map((c) => [c.text, c.items.map((r) => r.id)]), [["16:00", ["up", "ns", "new"]], ["17:00", []], ["18:00", ["late"]]]);
+  // 02:00 UTC is still the evening before in New York
+  assert.deepEqual(columns([at("a", "2026-10-30T02:00:00Z", "raised")], "day").map((c) => c.text), ["29 Oct"]);
+  assert.deepEqual(columns([], "day"), []);
+});
+
+test("recent keeps 14 US days", () => {
+  const list = ["2026-12-28T15:00:00Z", "2026-12-15T15:00:00Z", "2026-12-14T15:00:00Z"].map((accepted_at) => ({ accepted_at }));
+  assert.equal(recent(list, Date.parse("2026-12-28T16:00:00Z")).length, 2);
 });

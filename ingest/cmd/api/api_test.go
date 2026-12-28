@@ -149,10 +149,31 @@ func TestAskForwardsToWorker(t *testing.T) {
 		t.Fatalf("worker down: %d", resp.StatusCode)
 	}
 
-	for _, path := range []string{"/", "/ask", "/grade", "/style.css"} {
+	for _, path := range []string{"/", "/dashboard", "/ask", "/style.css"} {
 		resp, _ = http.Get(srv.URL + path)
 		if resp.StatusCode != 200 {
 			t.Fatalf("%s: %d", path, resp.StatusCode)
+		}
+	}
+}
+
+// Visitors must never reach the owner's grading and labelling pages, or the data behind them.
+func TestToolsArePrivate(t *testing.T) {
+	s := &server{grading: newSheet(t), labels: &labelSheet{path: "none.csv"}}
+	code := func(h http.Handler, method, path string) int {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader("{}")))
+		return w.Code
+	}
+	for _, r := range [][2]string{{"GET", "/grade"}, {"GET", "/label"}, {"GET", "/api/grading"}, {"POST", "/api/grading/ho-01"},
+		{"GET", "/api/labels"}, {"POST", "/api/labels/g-001"}, {"GET", "/api/labels/g-001/doc"}} {
+		if c := code(s.routes(), r[0], r[1]); c != 404 {
+			t.Errorf("public %s %s: %d, want 404", r[0], r[1], c)
+		}
+	}
+	for _, path := range []string{"/grade", "/label", "/style.css", "/api/grading"} {
+		if c := code(s.toolRoutes(), "GET", path); c != 200 {
+			t.Errorf("private %s: %d", path, c)
 		}
 	}
 }

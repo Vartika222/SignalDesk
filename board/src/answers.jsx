@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Pixel } from "./pixels.jsx";
 import { Loading, Page, Problem, dayOf, useJSON } from "./ui.jsx";
 
 const KINDS = {
@@ -21,7 +22,7 @@ function Answer({ a }) {
         <div key={i}>
           <blockquote>{c.found ? <mark>{c.quote}</mark> : <s>{c.quote}</s>}</blockquote>
           <p className="meta">
-            {c.found ? "✓ Quote found in the filing. " : "✗ Quote not in the filing, so the claim was dropped. "}
+            <Pixel name={c.found ? "check" : "cross"} size={11} /> {c.found ? "Quote found in the filing. " : "Quote not in the filing, so the claim was dropped. "}
             {c.found && c.url && <a href={c.url} target="_blank" rel="noreferrer">{a.ticker} {c.form}, {dayOf(c.published_at)}</a>}
           </p>
         </div>
@@ -37,7 +38,7 @@ export function Answers() {
   const [only, setOnly] = useState("all");
   const n = (k) => data.filter(KINDS[k].test).length;
   return (
-    <Page current="?page=answers" overline="Ask the filings (RAG)" title="Every answer shows its proof"
+    <Page current="?page=answers" title="Every answer shows its proof"
       lede="It searches the filings of 10 companies, then a local AI model answers from what it found. Code checks each quote; if it isn’t in the filing, the claim is dropped.">
       <Problem error={error} />
       {!data && !error && <Loading />}

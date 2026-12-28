@@ -6,40 +6,37 @@
 <title>Ask · Signal Desk</title>
 <link rel="stylesheet" href="/style.css">
 <style>
-.intro { padding: 40px 0 32px; }
-.intro .lede { margin: 16px 0 0; }
 form { display: grid; gap: 16px; }
 .row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 16px; align-items: end; }
 @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
 .examples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.examples span { font-size: 14px; color: var(--color-slate); margin-right: 4px; }
-.examples button { font: 500 14px var(--font-sans); color: var(--color-steel); background: rgba(87, 210, 238, .1); border: 1px solid rgba(87, 210, 222, .4);
-  border-radius: var(--radius); padding: 7px 12px; cursor: pointer; text-align: left; transition: border-color .15s; }
-.examples button:hover { border-color: var(--color-teal); }
-#out { margin: 32px 0 80px; }
-.answer { font-weight: 600; font-size: 22px; line-height: 1.35; letter-spacing: -0.016em; margin: 16px 0 0; }
-.claim { animation: fade-up .6s cubic-bezier(.2,.7,.1,1) both; animation-delay: calc(var(--i, 0) * 120ms + 200ms); display: grid; grid-template-columns: 24px 1fr; gap: 12px; padding: 16px 0; border-top: 1px solid var(--color-mist); }
+.examples span { font-size: 14px; color: var(--color-lichen); margin-right: 4px; }
+.examples button { font: 400 14px/1.4 var(--font-mono); letter-spacing: inherit; color: var(--color-olive); background: none; border: 1px solid var(--color-khaki);
+  border-radius: var(--radius); padding: 10px 12px; cursor: pointer; text-align: left; }
+.examples button:hover { background: var(--color-bone); color: var(--color-ink); }
+#out { margin: 32px 0 80px; min-height: 16vh; }
+.answer { font-size: 20px; line-height: 1.41; margin: 16px 0 0; }
+.claim { animation: fade-up .6s cubic-bezier(.2,.7,.1,1) both; animation-delay: calc(var(--i, 0) * 120ms + 200ms); display: grid; grid-template-columns: 24px 1fr; gap: 12px; padding: 16px 0; border-top: 1px solid var(--color-ash); }
 .claim:first-of-type { border-top: 0; padding-top: 0; }
 .tick { font-weight: 600; }
 .tick.ok { color: var(--color-ink); } .tick.no { color: var(--color-error); }
-.passage { border-top: 1px solid var(--color-mist); padding: 14px 0; }
+.passage { border-top: 1px solid var(--color-ash); padding: 14px 0; }
 .passage:first-of-type { border-top: 0; padding-top: 0; }
 .passage summary { font-size: 14px; }
-.ptext { white-space: pre-wrap; font: 400 15px/1.5 var(--font-sans); color: var(--color-steel);
-  max-height: 360px; overflow: auto; margin-top: 12px; padding: 16px; background: var(--color-warm); border: 1px solid var(--color-border); border-radius: var(--radius-cards); }
+.ptext { white-space: pre-wrap; font-size: 14px; line-height: 1.6; color: var(--color-olive);
+  max-height: 360px; overflow: auto; margin-top: 12px; padding: 16px; background: var(--color-vellum); border: 1px solid var(--color-ash); border-radius: var(--radius-cards); }
 </style>
 </head>
 <body>
-<section class="band"><div class="wrap narrow">
-  <header class="topbar">
-    <a class="wordmark" href="/">Signal Desk</a>
-    <nav class="pill-nav" aria-label="Pages">
-      <a href="/live">Live</a><a href="/replay">Replay</a><a href="/alerts">Alerts</a><a href="/ask" aria-current="page">Ask</a><a href="/grade">Grade</a><a href="/label">Label</a>
-    </nav>
-  </header>
+<header class="site-top"><div class="wrap topbar">
+  <a class="wordmark" href="/">Signal Desk</a>
+  <nav class="site-nav" aria-label="Pages">
+    <a href="/dashboard">Dashboard</a><a href="/live">Live</a><a href="/replay">Replay</a><a href="/alerts">Alerts</a><a href="/ask" aria-current="page">Ask</a>
+  </nav>
+</div></header>
+<div class="wrap narrow">
 
   <section class="intro">
-    <p class="overline">Ask the filings</p>
     <h1 class="h-lg">What do you want to know?</h1>
     <p class="lede">Ask about the SEC filings in the index. Every claim must quote a filing word for word, or it is dropped.</p>
   </section>
@@ -66,7 +63,7 @@ form { display: grid; gap: 16px; }
       <button type="button" data-t="AAPL" data-d="2026-11-09">What will Apple's share price be at the end of next year?</button>
     </div>
   </form>
-</div></section>
+</div>
 
 <div class="wrap narrow">
   <div id="out" aria-live="polite"></div>
@@ -120,7 +117,7 @@ $("f").addEventListener("submit", async (e) => {
   const body = { question: $("q").value, tickers: $("t").value ? [$("t").value] : [], as_of: $("d").value };
   $("go").disabled = true;
   const t0 = Date.now();
-  const tick = () => { $("out").innerHTML = `<div class="card s-warn"><span class="spinner"></span>Searching filings and asking the local model… ${Math.round((Date.now() - t0) / 1000)} s <div class="meta">A 7B model on a laptop can take a minute.</div></div>`; };
+  const tick = () => { $("out").innerHTML = `<div class="card s-warn"><span class="spinner"></span>Searching filings and asking the local model… ${Math.round((Date.now() - t0) / 1000)} s <div class="meta">The model runs on this laptop, so an answer can take a minute or two.</div></div>`; };
   tick(); $("out").scrollIntoView({ block: "nearest" }); const timer = setInterval(tick, 1000);
   try {
     const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -134,5 +131,9 @@ $("f").addEventListener("submit", async (e) => {
   } finally { $("go").disabled = false; }
 });
 </script>
+<footer class="site"><div class="wrap">
+  <div><p class="big">Signal Desk</p><p>Research only, not investment advice.</p></div>
+  <ul><li><a href="https://github.com/Vartika222/SignalDesk">Source on GitHub</a></li></ul>
+</div></footer>
 </body>
 </html>

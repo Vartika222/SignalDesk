@@ -2,7 +2,7 @@
 
     uv run python scripts/compare_versions.py run old.json --src /path/to/old/src
     uv run python scripts/compare_versions.py run new.json
-    uv run python scripts/compare_versions.py sheet old.json new.json   # then grade at /grade
+    uv run python scripts/compare_versions.py sheet old.json new.json   # then grade at http://127.0.0.1:8079/grade
     uv run python scripts/compare_versions.py score
 """
 
