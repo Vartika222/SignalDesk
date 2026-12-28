@@ -8,11 +8,11 @@ within a minute, then say whether it raised or lowered its forecast, with the ex
 **[Open the terminal](https://vartika222.github.io/SignalDesk/?page=terminal)** ([about it](https://vartika222.github.io/SignalDesk/)):
 S&P 500 earnings releases since January 2026 and who raised or cut their forecast, plus every company
 announcement and insider trade of the last 90 days, the news of five large Indian companies, a watchlist, what you
-missed since your last visit, and who probably reports next. The site also has all 55 graded RAG answers, mistakes included.
+missed since your last visit, and who probably reports next. The site also has version 1's 55 graded RAG answers, mistakes included.
 
 Research only. Not investment advice.
 
-**Status:** the live watcher and board are built. The watcher survives being killed mid-run; its delay is not yet measured in earnings season. Phase 3 built: guidance labels from earnings releases and a first event study, which found **no drift after raised guidance**. Phase 2 (cited answers) scores faithfulness 0.88 and correctness 0.67, hand-graded on held-out, both below target. Plan, gates and findings log: [docs/PRD.md](docs/PRD.md).
+**Status:** the live watcher and board are built. The watcher survives being killed mid-run; its delay is not yet measured in earnings season. Phase 3 built: guidance labels from earnings releases and a first event study, which found **no drift after raised guidance**. Phase 2 (cited answers): version 1 scored faithfulness 0.88 and correctness 0.67, both below target. Version 2 scored **0.84 correct** on 55 new questions against 0.75 for version 1, graded blind; the gap is **too small to prove it is better**, and its faithfulness is not measured. Plan, gates and findings log: [docs/PRD.md](docs/PRD.md).
 
 ![Asking a question: the answer, its verified quote, and the filing passage it came from](docs/img/ask-demo.gif)
 
@@ -62,8 +62,16 @@ five get no raised or lowered calls: the rule was never tested on them.
 | Uncached answer, model kept loaded (spot check) | 64 s | 1 | ask page |
 | Faithfulness (claims supported by their quotes), hand-graded | **0.88** [0.78, 0.96] (target 0.90) | 49 | grading page |
 | Answer correctness, hand-graded | **0.67** [0.55, 0.80] (target 0.80) | 55 | grading page |
+| Version 2 (gemma4:12b, points at lines) correctness, new questions, graded blind | **0.84** [0.73, 0.93] | 55 | [04_graded.csv](reports/04_graded.csv) |
+| Version 1 on the same new questions | 0.75 [0.62, 0.85] | 55 | same |
+| Version 2 minus version 1 | +0.09 [-0.04, +0.22]: not proven | 55 | same |
 | Guidance label agreement with one non-expert's hand labels, held-out, qwen2.5:7b local | **0.63** [0.51, 0.75] | 57 | `signaldesk guidance-eval` |
 | **Event study, primary test:** mean 20-day return minus SPY after "raised" guidance | **-0.05%** [-0.84%, 0.75%] | 509 | notebook 05 |
+
+The rows above version 2 are version 1. In the comparison, one non-expert graded all 110 answers without knowing
+which version wrote each. Before the versions were revealed, Claude pointed out four likely slips and the grader
+agreed to all four; as first graded (one blank counted wrong) it was 45 against 43 right. Version 2 is also slower
+(median 106 s against 86 s) and answered 1 of the 10 questions the filings can't answer; version 1 refused all 10.
 
 ### Do stocks drift after a company changes its forecast?
 

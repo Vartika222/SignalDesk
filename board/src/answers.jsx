@@ -43,7 +43,7 @@ export function Answers() {
       <Problem error={error} />
       {!data && !error && <Loading />}
       {data && <>
-        <p className="muted explain">These are saved answers to all {data.length} test questions, graded by hand. {n("right") + n("refused")} were
+        <p className="muted explain">These are the first version’s answers to all {data.length} test questions, graded by hand. {n("right") + n("refused")} were
           right, and {n("refused")} of those were questions the filings can’t answer. The mistakes are here too.</p>
         <div className="filters" role="group" aria-label="Show">
           <button aria-pressed={only === "all"} onClick={() => setOnly("all")}>All <b>{data.length}</b></button>

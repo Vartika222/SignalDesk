@@ -151,7 +151,7 @@ function Scores() {
       <div className="head">
         <p className="overline">Test scores</p>
           <h2 id="scores" className="h-lg">Marked by hand, misses&nbsp;included</h2>
-        <p className="lede">The first version’s answers to 55 test questions it had never seen. A newer version is being graded now.</p>
+        <p className="lede">The first version’s answers to 55 test questions it had never seen. On 55 new ones, the newer version got 46 right and the first got 41. That gap is too small to prove it’s better.</p>
       </div>
       <dl className="scores">{SCORES.map(([what, n, of]) => (
         <div key={what}><dt>{what}</dt>
